@@ -1,0 +1,45 @@
+# SPA React (Vite) servida por nginx como estáticos. El routing de /mitocode y
+# /realms lo resuelve el Gateway API, no nginx.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-ui
+  namespace: front-apps
+  labels:
+    app: agent-ui
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-ui
+  template:
+    metadata:
+      labels:
+        app: agent-ui
+    spec:
+      containers:
+        - name: agent-ui
+          image: agent-ui:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

@@ -1,0 +1,13 @@
+# Servicio interno del MCP server de LECTURA (Streamable HTTP en /mcp).
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-mcp-read
+  namespace: mcp-system
+spec:
+  selector:
+    app: k8s-mcp-read
+  ports:
+    - name: http
+      port: 9001
+      targetPort: http

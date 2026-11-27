@@ -1,0 +1,61 @@
+# Deployment del agente Quarkus. Se comunica por HTTP con:
+#  - k8s-mcp-read / k8s-mcp-write (Streamable HTTP MCP via URLs internas)
+#  - Keycloak (validación JWT contra el JWKS interno)
+#  - Gemini (API key desde el Secret)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-ai-quarkus
+  namespace: mcp-system
+  labels:
+    app: agent-ai-quarkus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-ai-quarkus
+  template:
+    metadata:
+      labels:
+        app: agent-ai-quarkus
+    spec:
+      containers:
+        - name: agent-ai-quarkus
+          image: agent-ai-quarkus:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: MCP_READ_URL
+              value: "http://k8s-mcp-read.mcp-system.svc.cluster.local:9001/mcp"
+            - name: MCP_WRITE_URL
+              value: "http://k8s-mcp-write.mcp-system.svc.cluster.local:9002/mcp"
+            - name: JWT_PUBLIC_KEY_LOCATION
+              value: "http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf/protocol/openid-connect/certs"
+            - name: JWT_ISSUER
+              value: "http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf"
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gemini-api-key
+                  key: GEMINI_API_KEY
+            - name: GEMINI_MODEL_ID
+              value: "gemini-3.8-flash"
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 768Mi

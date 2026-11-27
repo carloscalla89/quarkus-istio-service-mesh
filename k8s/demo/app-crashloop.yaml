@@ -1,0 +1,27 @@
+# Pod que falla al arrancar: imprime un error y sale con código 1.
+# Estado esperado: CrashLoopBackOff. El diagnóstico útil está en los LOGS
+# PREVIOS (pods_log con previous=true), no en los eventos.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app-crashloop
+  namespace: apps
+  labels:
+    demo: jconf26
+    app: app-crashloop
+spec:
+  restartPolicy: Always
+  containers:
+    - name: app
+      image: alpine:3.20
+      command:
+        - sh
+        - -c
+        - 'echo "FATAL: no se encuentra /etc/app/config.yaml"; sleep 2; exit 1'
+      resources:
+        requests:
+          cpu: 5m
+          memory: 8Mi
+        limits:
+          cpu: 50m
+          memory: 32Mi

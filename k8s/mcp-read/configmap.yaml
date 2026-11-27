@@ -1,0 +1,12 @@
+# Config TOML del MCP server de LECTURA. Expone el transporte Streamable HTTP en
+# el puerto 9001 y activa read_only (guardrail) + las toolsets core/config.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-mcp-read-config
+  namespace: mcp-system
+data:
+  config.toml: |
+    port = "9001"
+    read_only = true
+    toolsets = ["core", "config"]

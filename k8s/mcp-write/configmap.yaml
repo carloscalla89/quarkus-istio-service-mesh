@@ -1,0 +1,18 @@
+# Config TOML del MCP server de ESCRITURA. Expone Streamable HTTP en el 9002 y
+# permite crear/actualizar/escalar, pero OCULTA las herramientas destructivas
+# (borrar y shell/exec en pods). El RBAC del clúster (mcp-edit, ClusterRole sin
+# el verbo "delete") es el candado definitivo.
+#
+# Nota: no se usa `disable_destructive` porque, en este servidor, esa opción
+# anota create/update/scale como "destructive" y las ocultaría también; lo que
+# se quiere es escritura NO destructiva, no "solo pods_run".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-mcp-write-config
+  namespace: mcp-system
+data:
+  config.toml: |
+    port = "9002"
+    toolsets = ["core", "config"]
+    disabled_tools = ["resources_delete", "pods_delete", "pods_exec", "pods_run"]

@@ -1,0 +1,30 @@
+# Pod sano: nginx con readinessProbe. Estado esperado: Running 1/1.
+# Se usa como referencia de "caso feliz" en el diagnóstico del agente.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app-healthy
+  namespace: apps
+  labels:
+    demo: jconf26
+    app: app-healthy
+spec:
+  containers:
+    - name: web
+      image: nginx:1.27-alpine
+      ports:
+        - name: http
+          containerPort: 80
+      readinessProbe:
+        httpGet:
+          path: /
+          port: http
+        initialDelaySeconds: 2
+        periodSeconds: 5
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi

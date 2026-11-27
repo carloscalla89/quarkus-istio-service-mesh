@@ -1,0 +1,72 @@
+{
+  "realm": "jconf",
+  "displayName": "JConf Peru 2026",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": false,
+  "roles": {
+    "realm": [
+      { "name": "developer", "description": "Solo lectura sobre el cluster" },
+      { "name": "operator", "description": "Lectura y escritura no destructiva" },
+      { "name": "sre", "description": "Observabilidad y operaciones avanzadas" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "agent-ai-client",
+      "name": "Agent AI (Quarkus)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "access.token.lifespan": "1800"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "developer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Developer",
+      "lastName": "JConf",
+      "email": "developer@jconf.pe",
+      "realmRoles": ["developer"],
+      "credentials": [
+        { "type": "password", "value": "jconf2026", "temporary": false }
+      ]
+    },
+    {
+      "username": "operator",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Operator",
+      "lastName": "JConf",
+      "email": "operator@jconf.pe",
+      "realmRoles": ["operator"],
+      "credentials": [
+        { "type": "password", "value": "jconf2026", "temporary": false }
+      ]
+    },
+    {
+      "username": "sre",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "SRE",
+      "lastName": "JConf",
+      "email": "sre@jconf.pe",
+      "realmRoles": ["sre"],
+      "credentials": [
+        { "type": "password", "value": "jconf2026", "temporary": false }
+      ]
+    }
+  ]
+}

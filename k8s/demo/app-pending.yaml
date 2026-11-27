@@ -1,0 +1,24 @@
+# Pod imparable por el scheduler: exige un nodo con un hostname inexistente.
+# Estado esperado: Pending. El diagnóstico se hace con eventos
+# (events_list -> FailedScheduling) y con el nodeSelector del pod.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app-pending
+  namespace: apps
+  labels:
+    demo: jconf26
+    app: app-pending
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: nodo-que-no-existe
+  containers:
+    - name: app
+      image: nginx:1.27-alpine
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi

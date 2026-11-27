@@ -1,0 +1,55 @@
+# Deployment del MCP server de ESCRITURA (kubernetes-mcp-server, Go nativo).
+# Usa el SA mcp-edit (ClusterRole mcp-editor: sin delete).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-mcp-write
+  namespace: mcp-system
+  labels:
+    app: k8s-mcp-write
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: k8s-mcp-write
+  template:
+    metadata:
+      labels:
+        app: k8s-mcp-write
+    spec:
+      serviceAccountName: mcp-edit
+      containers:
+        - name: kubernetes-mcp-server
+          image: quay.io/containers/kubernetes_mcp_server:latest
+          imagePullPolicy: IfNotPresent
+          args: ["--config", "/etc/mcp/config.toml"]
+          ports:
+            - name: http
+              containerPort: 9002
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9002
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9002
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/mcp
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: k8s-mcp-write-config

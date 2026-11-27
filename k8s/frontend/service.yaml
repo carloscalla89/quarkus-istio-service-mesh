@@ -1,0 +1,13 @@
+# Servicio interno de la SPA (backend del HTTPRoute catch-all).
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-ui
+  namespace: front-apps
+spec:
+  selector:
+    app: agent-ui
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

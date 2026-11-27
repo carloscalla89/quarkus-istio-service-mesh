@@ -1,0 +1,36 @@
+flowchart LR
+    Dev["Postman / agent-ui (vía Gateway)"] -->|"traceparent + JWT"| TF["RequestResponseLoggingFilter"]
+
+    subgraph rest["infrastructure/input/rest"]
+        QR["AgentQueryResource<br/>@RolesAllowed developer, operator, sre"]
+        OR["AgentOperateResource<br/>@RolesAllowed operator, sre"]
+    end
+
+    subgraph sec["Seguridad"]
+        JWT["SmallRye JWT<br/>(valida Authorization)"]
+        MAP["Exception mappers<br/>ErrorResponseDto (400/401/403/500)"]
+    end
+
+    subgraph app["application"]
+        QU["QueryAgentUseCase"]
+        OU["OperateAgentUseCase<br/>(exige confirm:true)"]
+    end
+
+    subgraph ai["infrastructure/ai"]
+        RA["ReadAgent<br/>(@AiService)"]
+        WA["WriteAgent<br/>(@AiService)"]
+    end
+
+    D["domain<br/>model · service(ports) · dto"]
+
+    RM["k8s-mcp-read<br/>(MCP read_only)"]
+    WM["k8s-mcp-write<br/>(MCP no-destructive)"]
+    KC["Keycloak<br/>(realm jconf)"]
+
+    TF -->|"1. sin traceparent → 400"| MAP
+    TF -->|"2. 401/403 según rol"| JWT
+    JWT -.->|"3. JWKS"| KC
+    QR --> QU --> RA -->|"@McpToolBox k8s-read"| RM
+    OR --> OU --> WA -->|"@McpToolBox k8s-write"| WM
+    QU -.-> D
+    OU -.-> D

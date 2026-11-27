@@ -1,0 +1,27 @@
+# Pod que consume memoria sin límite y es matado por el kernel.
+# Estado esperado: OOMKilled (último estado terminado) y CrashLoopBackOff por
+# reinicios. El límite (32Mi) es mucho menor que lo que intenta consumir.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app-oom
+  namespace: apps
+  labels:
+    demo: jconf26
+    app: app-oom
+spec:
+  restartPolicy: Always
+  containers:
+    - name: app
+      image: alpine:3.20
+      command:
+        - sh
+        - -c
+        - 'tail /dev/zero'
+      resources:
+        requests:
+          cpu: 10m
+          memory: 8Mi
+        limits:
+          cpu: 100m
+          memory: 32Mi

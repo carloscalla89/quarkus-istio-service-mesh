@@ -1,0 +1,426 @@
+{
+  "info": {
+    "name": "agent-ai-quarkus",
+    "description": "Colección de prueba manual del agente Quarkus + Kubernetes MCP (JConf Perú 2026). Requiere el entorno agent-ai-quarkus-mitocode-env y los port-forward de Keycloak (8090) y de k8s-mcp-read/write (9001/9002).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Genera un traceparent W3C valido por cada request y lo imprime para correlacionar con el log.",
+          "const hex = (n) => { let s = ''; for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 16).toString(16); return s; };",
+          "const traceId = hex(32);",
+          "pm.variables.set('traceparent', '00-' + traceId + '-' + hex(16) + '-01');",
+          "console.log('traceparent generado -> trace_id=' + traceId);"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "traceparent",
+      "value": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Auth (Keycloak)",
+      "item": [
+        {
+          "name": "Login developer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "developer" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": { "raw": "{{keycloakBaseUrl}}/realms/{{realm}}/protocol/openid-connect/token", "host": ["{{keycloakBaseUrl}}"], "path": ["realms", "{{realm}}", "protocol", "openid-connect", "token"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) { pm.environment.set('developerToken', pm.response.json().access_token); }",
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ] } }
+          ]
+        },
+        {
+          "name": "Login operator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "operator" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": { "raw": "{{keycloakBaseUrl}}/realms/{{realm}}/protocol/openid-connect/token", "host": ["{{keycloakBaseUrl}}"], "path": ["realms", "{{realm}}", "protocol", "openid-connect", "token"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) { pm.environment.set('operatorToken', pm.response.json().access_token); }",
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ] } }
+          ]
+        },
+        {
+          "name": "Login sre",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "sre" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": { "raw": "{{keycloakBaseUrl}}/realms/{{realm}}/protocol/openid-connect/token", "host": ["{{keycloakBaseUrl}}"], "path": ["realms", "{{realm}}", "protocol", "openid-connect", "token"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "if (pm.response.code === 200) { pm.environment.set('sreToken', pm.response.json().access_token); }",
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Read agent (/query)",
+      "item": [
+        {
+          "name": "Listar pods del namespace default",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"¿Qué pods hay en el namespace default?\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('agente read', () => pm.expect(pm.response.json().data.agent).to.eql('read'));"
+            ] } }
+          ]
+        },
+        {
+          "name": "Logs de un pod",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"Muestra los últimos logs del pod con más reinicios en kube-system\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('agente read', () => pm.expect(pm.response.json().data.agent).to.eql('read'));"
+            ] } }
+          ]
+        },
+        {
+          "name": "developer permitido en /query",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{developerToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"Lista los namespaces\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ] } }
+          ]
+        },
+        {
+          "name": "sin mensaje (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));",
+              "pm.test('errors[] presente', () => pm.expect(pm.response.json().errors).to.be.an('array').that.is.not.empty);"
+            ] } }
+          ]
+        },
+        {
+          "name": "sin token (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"Lista los namespaces\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 401', () => pm.response.to.have.status(401));"
+            ] } }
+          ]
+        },
+        {
+          "name": "traceparent inválido (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "00-00000000000000000000000000000000-0000000000000000-01" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"Lista los namespaces\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));"
+            ] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Write agent (/operate)",
+      "item": [
+        {
+          "name": "Escalar deployment (con confirm)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"Escala el deployment nginx del namespace default a 3 réplicas\",\"confirm\":true}" },
+            "url": { "raw": "{{baseUrl}}/operate", "host": ["{{baseUrl}}"], "path": ["operate"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('agente write', () => pm.expect(pm.response.json().data.agent).to.eql('write'));"
+            ] } }
+          ]
+        },
+        {
+          "name": "Escalar sin confirm (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"Escala el deployment nginx a 3 réplicas\",\"confirm\":false}" },
+            "url": { "raw": "{{baseUrl}}/operate", "host": ["{{baseUrl}}"], "path": ["operate"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));"
+            ] } }
+          ]
+        },
+        {
+          "name": "developer bloqueado (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{developerToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"Escala el deployment nginx a 3 réplicas\",\"confirm\":true}" },
+            "url": { "raw": "{{baseUrl}}/operate", "host": ["{{baseUrl}}"], "path": ["operate"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 403', () => pm.response.to.have.status(403));"
+            ] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Trazabilidad",
+      "item": [
+        {
+          "name": "Sin header traceparent (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"Lista los namespaces\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "// Corre después del script de colección y elimina el header para probar el 400.",
+              "pm.request.headers.remove('traceparent');"
+            ] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));"
+            ] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Diagnóstico (demo)",
+      "item": [
+        {
+          "name": "Estados - listar pods por label",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"¿Qué pods con la etiqueta demo=jconf26 hay en el namespace apps y en qué estado está cada uno?\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('agente read', () => pm.expect(pm.response.json().data.agent).to.eql('read'));"
+            ] } }
+          ]
+        },
+        {
+          "name": "Diagnóstico - crashloop (logs)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"¿Por qué falla app-crashloop? Revisa sus logs y cita el error que aparece.\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('agente read', () => pm.expect(pm.response.json().data.agent).to.eql('read'));"
+            ] } }
+          ]
+        },
+        {
+          "name": "Diagnóstico - image error (eventos)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"El pod app-image-error nunca arranca. ¿Qué evento lo explica?\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('agente read', () => pm.expect(pm.response.json().data.agent).to.eql('read'));"
+            ] } }
+          ]
+        },
+        {
+          "name": "Diagnóstico - OOM (último estado)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"¿Qué mató al proceso de app-oom? Busca el motivo real, no solo el estado actual.\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('agente read', () => pm.expect(pm.response.json().data.agent).to.eql('read'));"
+            ] } }
+          ]
+        },
+        {
+          "name": "Diagnóstico - pending (scheduling)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{operatorToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"¿Por qué app-pending no se ejecuta en ningún nodo?\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('agente read', () => pm.expect(pm.response.json().data.agent).to.eql('read'));"
+            ] } }
+          ]
+        },
+        {
+          "name": "Diagnóstico - developer permitido en /query",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" },
+              { "key": "Authorization", "value": "Bearer {{developerToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"message\":\"¿Qué pods con la etiqueta demo=jconf26 están fallando en apps?\"}" },
+            "url": { "raw": "{{baseUrl}}/query", "host": ["{{baseUrl}}"], "path": ["query"] }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('status 200 (developer puede leer)', () => pm.response.to.have.status(200));",
+              "pm.test('agente read', () => pm.expect(pm.response.json().data.agent).to.eql('read'));"
+            ] } }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+# Pod con imagen inexistente: el kubelet no puede descargarla.
+# Estado esperado: ErrImagePull y luego ImagePullBackOff. NO hay logs; el
+# diagnóstico se hace con eventos (events_list) y el estado del contenedor.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app-image-error
+  namespace: apps
+  labels:
+    demo: jconf26
+    app: app-image-error
+spec:
+  restartPolicy: Always
+  containers:
+    - name: app
+      image: registry.example.com/ghost-app:9.9.9
+      resources:
+        requests:
+          cpu: 5m
+          memory: 8Mi
+        limits:
+          cpu: 50m
+          memory: 32Mi

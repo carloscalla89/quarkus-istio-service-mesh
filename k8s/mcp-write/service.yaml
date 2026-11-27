@@ -1,0 +1,13 @@
+# Servicio interno del MCP server de ESCRITURA (Streamable HTTP en /mcp).
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-mcp-write
+  namespace: mcp-system
+spec:
+  selector:
+    app: k8s-mcp-write
+  ports:
+    - name: http
+      port: 9002
+      targetPort: http

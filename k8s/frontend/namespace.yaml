@@ -1,0 +1,5 @@
+# Namespace del frontend (SPA React) y del Gateway API que enruta todo el demo.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: front-apps

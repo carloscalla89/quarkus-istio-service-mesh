@@ -1,0 +1,13 @@
+# Liga el SA mcp-edit al ClusterRole "mcp-editor" (escritura sin delete).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: mcp-edit-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: mcp-editor
+subjects:
+  - kind: ServiceAccount
+    name: mcp-edit
+    namespace: mcp-system

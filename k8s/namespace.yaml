@@ -1,0 +1,5 @@
+# Namespace del sistema MCP (servidores read/write + agente).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp-system

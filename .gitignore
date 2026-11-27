@@ -1,0 +1,23 @@
+# Build / IDE
+target/
+build/
+dist/
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+
+# Maven wrapper logs
+.mvn/wrapper/maven-wrapper.jar
+
+# Diagramas: se versionan tanto la fuente .mmd como los PNG generados.
+
+# Secretos reales: nunca versionar
+k8s/agent/secret-gemini.yaml
+*secret*.yaml
+!k8s/agent/secret-gemini.yaml.example
+
+# Node
+node_modules/
