@@ -1,0 +1,14 @@
+# GCP/GKE: MCP de lectura. El JWT lo valida el BFF; el server usa la SA (view).
+# Nota: este server rechaza `require_oauth=true` junto a `cluster_auth_mode=kubeconfig`
+# (exige passthrough/token-exchange). El primary delega la validación JWT al BFF.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-mcp-read-config
+  namespace: mcp-system
+data:
+  config.toml: |
+    port = "9001"
+    read_only = true
+    cluster_auth_mode = "kubeconfig"
+    toolsets = ["core", "config"]

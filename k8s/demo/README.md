@@ -52,7 +52,16 @@ kubectl --context kind-k8s-demos-cluster -n apps get pods -l demo=jconf26
 
 ```bash
 kubectl --context kind-k8s-demos-cluster -n apps delete pods -l demo=jconf26
+# Deployment de la demo de escritura (namespace default)
+kubectl --context kind-k8s-demos-cluster delete -f k8s/demo/demo-scale.yaml
 ```
+
+## Demo de escritura
+
+`demo-scale.yaml` despliega un Deployment `demo-scale` (namespace `default`, 1
+réplica) que el agente escala en `/operate`. Tras la escritura se invalida el
+caché de respuestas y se refresca el `cluster_snapshot`, de modo que la siguiente
+consulta refleja el número de réplicas real.
 
 ## Notas de diseño
 

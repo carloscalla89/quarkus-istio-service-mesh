@@ -1,4 +1,4 @@
-# /mitocode -> agente Quarkus (cross-namespace: svc en mcp-system).
+# /jconfperu -> agente Quarkus (cross-namespace: svc en mcp-system).
 # Requiere el ReferenceGrant de k8s/gateway/referencegrant-agent.yaml.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -12,7 +12,7 @@ spec:
     - matches:
         - path:
             type: PathPrefix
-            value: /mitocode
+            value: /jconfperu
       backendRefs:
         - name: agent-ai-quarkus
           namespace: mcp-system

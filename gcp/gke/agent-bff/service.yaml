@@ -1,0 +1,17 @@
+# Servicio público del BFF: IP estática reservada (gcp/scripts/02-reserve-ips.sh).
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-bff
+  namespace: mcp-system
+  labels:
+    app: agent-bff
+spec:
+  type: LoadBalancer
+  loadBalancerIP: __BFF_IP__
+  selector:
+    app: agent-bff
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

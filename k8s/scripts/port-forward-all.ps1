@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 # Levanta los port-forward del demo en ventanas separadas:
-#   - Gateway API (Istio): 9090 -> 80   (UI + /mitocode + /realms)
+#   - Gateway API (Istio): 9090 -> 80   (UI + /jconfperu + /realms)
 #   - agente-ai-quarkus:   8080 -> 8080 (acceso directo, para Postman)
 #   - keycloak:            8090 -> 8080 (acceso directo, para Postman)
 #
@@ -30,7 +30,7 @@ $agent = Start-Process powershell -PassThru -ArgumentList @(
 )
 
 Write-Host "UI (Gateway)     : http://localhost:$GatewayPort/"
-Write-Host "Agente directo   : http://localhost:$AgentPort/mitocode/api/v1/agent-ai-quarkus"
+Write-Host "Agente directo   : http://localhost:$AgentPort/jconfperu/api/v1/agent-ai-quarkus"
 Write-Host "Keycloak directo : http://localhost:$KeycloakPort/realms/jconf"
 Write-Host "Se abrieron tres ventanas; ciérralas (o Ctrl+C) para detener."
 Write-Host "PIDs: gateway=$($gw.Id) keycloak=$($kc.Id) agente=$($agent.Id)"

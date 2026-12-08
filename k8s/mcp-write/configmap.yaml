@@ -15,4 +15,7 @@ data:
   config.toml: |
     port = "9002"
     toolsets = ["core", "config"]
+    # El JWT del usuario valida el acceso (via BFF); la API de K8s se ejecuta con
+    # la ServiceAccount (mcp-edit). Evita que el token de Keycloak se use como credencial K8s.
+    cluster_auth_mode = "kubeconfig"
     disabled_tools = ["resources_delete", "pods_delete", "pods_exec", "pods_run"]

@@ -16,10 +16,10 @@ import jakarta.ws.rs.ext.Provider;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 
-import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Filtro de entrada y salida que exige el header {@code traceparent} (W3C Trace
@@ -47,9 +47,8 @@ public class RequestResponseLoggingFilter implements ContainerRequestFilter, Con
      * Se salta el filtro en las rutas de infraestructura de Quarkus (salud,
      * métricas, openapi, dev-ui), que no forman parte del contrato de negocio.
      */
-    private static final String NON_BUSINESS_PREFIX = "/q/";
+    private static final String[] NON_BUSINESS_PREFIXES = {"/q/", "/internal/"};
 
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final RequestContext requestContext;
 
@@ -61,7 +60,7 @@ public class RequestResponseLoggingFilter implements ContainerRequestFilter, Con
     @Override
     public void filter(ContainerRequestContext request) {
         String path = path(request);
-        if (path.startsWith(NON_BUSINESS_PREFIX)) {
+        if (isNonBusinessPath(path)) {
             return;
         }
 
@@ -139,7 +138,7 @@ public class RequestResponseLoggingFilter implements ContainerRequestFilter, Con
      */
     private static String newSpanId() {
         byte[] bytes = new byte[8];
-        RANDOM.nextBytes(bytes);
+        ThreadLocalRandom.current().nextBytes(bytes);
         return HexFormat.of().formatHex(bytes);
     }
 
@@ -181,5 +180,21 @@ public class RequestResponseLoggingFilter implements ContainerRequestFilter, Con
     private static String endpoint(String rootPath, String path) {
         String normalizedPath = path.startsWith("/") ? path : "/" + path;
         return "/".equals(rootPath) ? normalizedPath : rootPath + normalizedPath;
+    }
+
+    /**
+     * Indica si la ruta es de infraestructura (salud, métricas, o el refresh interno
+     * del snapshot) y no debe exigir {@code traceparent}.
+     *
+     * @param path ruta de la petición
+     * @return {@code true} si no es una ruta de negocio
+     */
+    private static boolean isNonBusinessPath(String path) {
+        for (String prefix : NON_BUSINESS_PREFIXES) {
+            if (path.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

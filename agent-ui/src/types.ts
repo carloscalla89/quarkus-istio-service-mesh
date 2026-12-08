@@ -1,6 +1,15 @@
+export interface TokenUsage {
+  input: number
+  output: number
+  total: number
+}
+
 export interface AgentAnswer {
   agent: string
   answer: string
+  conversationId?: string
+  cache?: 'HIT' | 'MISS' | 'NONE' | string
+  tokens?: TokenUsage
 }
 
 export interface ApiError {

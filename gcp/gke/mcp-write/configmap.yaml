@@ -1,0 +1,12 @@
+# GCP/GKE: MCP de escritura (BFF valida el JWT; la SA ejecuta; sin delete/exec/run).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-mcp-write-config
+  namespace: mcp-system
+data:
+  config.toml: |
+    port = "9002"
+    cluster_auth_mode = "kubeconfig"
+    toolsets = ["core", "config"]
+    disabled_tools = ["resources_delete", "pods_delete", "pods_exec", "pods_run"]

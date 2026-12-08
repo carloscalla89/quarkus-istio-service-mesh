@@ -2,11 +2,28 @@ import { useState } from 'react'
 import LoginPanel from './components/LoginPanel'
 import ChatPanel from './components/ChatPanel'
 import OperatePanel from './components/OperatePanel'
-import ClusterStatus from './components/ClusterStatus'
-import type { Session } from './types'
+import type { Session, TokenUsage } from './types'
+import { formatTokens } from './utils'
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
+  const [usage, setUsage] = useState({ input: 0, output: 0 })
+
+  function addUsage(partial: TokenUsage) {
+    setUsage(previous => ({
+      input: previous.input + partial.input,
+      output: previous.output + partial.output,
+    }))
+  }
+
+  function logout() {
+    setSession(null)
+    setUsage({ input: 0, output: 0 })
+  }
+
+  const canWrite = session
+    ? session.roles.includes('operator') || session.roles.includes('sre')
+    : false
 
   return (
     <div className="app">
@@ -17,11 +34,14 @@ export default function App() {
         </div>
         {session && (
           <div className="session">
+            <span className="token-total">
+              sesión ↑{formatTokens(usage.input)} ↓{formatTokens(usage.output)}
+            </span>
             <span>{session.username}</span>
             <span className={`badge-role ${session.roles.includes('developer') ? 'dev' : ''}`}>
               {session.roles.join(', ') || 'sin rol'}
             </span>
-            <button onClick={() => setSession(null)}>Salir</button>
+            <button onClick={logout}>Salir</button>
           </div>
         )}
       </header>
@@ -29,12 +49,9 @@ export default function App() {
       {!session ? (
         <LoginPanel onLogin={setSession} />
       ) : (
-        <div className="grid">
-          <ChatPanel token={session.token} />
-          <div className="stack">
-            <ClusterStatus token={session.token} />
-            <OperatePanel session={session} />
-          </div>
+        <div className="single-column">
+          <ChatPanel token={session.token} onUsage={addUsage} />
+          {canWrite && <OperatePanel session={session} onUsage={addUsage} />}
         </div>
       )}
     </div>

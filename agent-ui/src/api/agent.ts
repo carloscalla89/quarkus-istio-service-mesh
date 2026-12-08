@@ -1,7 +1,7 @@
 import { newTraceparent } from './traceparent'
 import type { AgentResult } from '../types'
 
-const API_BASE = '/mitocode/api/v1/agent-ai-quarkus'
+const API_BASE = '/jconfperu/api/v1/agent-ai-quarkus'
 
 async function call(path: string, token: string, body: unknown): Promise<AgentResult> {
   const tp = newTraceparent()
@@ -48,10 +48,24 @@ async function call(path: string, token: string, body: unknown): Promise<AgentRe
   }
 }
 
-export function queryAgent(token: string, message: string): Promise<AgentResult> {
-  return call('/query', token, { message })
+/** Identificador de conversación para la memoria persistente (por usuario). */
+export function newConversationId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)
 }
 
-export function operateAgent(token: string, message: string, confirm: boolean): Promise<AgentResult> {
-  return call('/operate', token, { message, confirm })
+export function queryAgent(token: string, message: string, conversationId: string): Promise<AgentResult> {
+  return call('/query', token, { message, conversationId })
+}
+
+export function operateAgent(
+  token: string,
+  message: string,
+  confirm: boolean,
+  conversationId: string,
+): Promise<AgentResult> {
+  return call('/operate', token, { message, confirm, conversationId })
+}
+
+export function knowledgeAgent(token: string, message: string, conversationId: string): Promise<AgentResult> {
+  return call('/knowledge', token, { message, conversationId })
 }

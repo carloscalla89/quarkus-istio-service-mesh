@@ -4,13 +4,13 @@ Un único punto de entrada HTTP que reparte por path:
 
 | Ruta | Backend | Namespace |
 |---|---|---|
-| `/mitocode/*` | `agent-ai-quarkus:8080` | `mcp-system` |
+| `/jconfperu/*` | `agent-ai-quarkus:8080` | `mcp-system` |
 | `/realms/*` | `keycloak:8080` | `keycloak` |
 | `/*` | `agent-ui:80` | `front-apps` |
 
 ```
 Browser ──► port-forward :9090 ──► istio agent-gateway-istio
-                                        ├── /mitocode → agent-ai-quarkus
+                                        ├── /jconfperu → agent-ai-quarkus
                                         ├── /realms   → keycloak
                                         └── /         → agent-ui
 ```
@@ -47,5 +47,5 @@ kubectl $C -n front-apps port-forward svc/agent-gateway-istio 9090:80
 
 - `ReferenceGrant` en `mcp-system` y `keycloak`: Gateway API exige permiso explícito
   para un `backendRef` cross-namespace.
-- El route catch-all (`/`) pierde ante `/mitocode` y `/realms` por especificidad de
+- El route catch-all (`/`) pierde ante `/jconfperu` y `/realms` por especificidad de
   prefijo (así funciona Gateway API).

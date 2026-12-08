@@ -11,8 +11,9 @@ public interface WriteAgentPort {
      * Ejecuta una operación de mutación sobre el clúster y devuelve una respuesta
      * en lenguaje natural.
      *
-     * @param prompt petición del usuario
+     * @param memoryId identificador de la memoria conversacional (usuario:conversación)
+     * @param prompt   petición del usuario
      * @return la respuesta generada por el modelo
      */
-    String operate(String prompt);
+    String operate(String memoryId, String prompt);
 }

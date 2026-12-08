@@ -1,4 +1,4 @@
-# SPA React (Vite) servida por nginx como estáticos. El routing de /mitocode y
+# SPA React (Vite) servida por nginx como estáticos. El routing de /jconfperu y
 # /realms lo resuelve el Gateway API, no nginx.
 apiVersion: apps/v1
 kind: Deployment

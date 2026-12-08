@@ -60,6 +60,6 @@ KC_PORT=9090     ./port-forward-keycloak.sh
 ## URLs resultantes
 
 - **UI (vía Gateway):** `http://localhost:9090/`
-- Agente (directo): `http://localhost:8080/mitocode/api/v1/agent-ai-quarkus/query` (y `/operate`)
+- Agente (directo): `http://localhost:8080/jconfperu/api/v1/agent-ai-quarkus/query` (y `/operate`)
 - Keycloak (directo): `http://localhost:8090/realms/jconf/protocol/openid-connect/token`
-- También a través del Gateway: `http://localhost:9090/mitocode/...` y `http://localhost:9090/realms/jconf`
+- También a través del Gateway: `http://localhost:9090/jconfperu/...` y `http://localhost:9090/realms/jconf`

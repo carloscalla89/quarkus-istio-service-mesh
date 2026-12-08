@@ -1,8 +1,10 @@
 package com.jconfperu.agentaiquarkus.application;
 
+import com.jconfperu.agentaiquarkus.application.guardrail.RequestGuard;
 import com.jconfperu.agentaiquarkus.domain.dto.AgentOperateRequestDto;
 import com.jconfperu.agentaiquarkus.domain.dto.AgentResponseDto;
-import com.jconfperu.agentaiquarkus.domain.model.AgentMessage;
+import com.jconfperu.agentaiquarkus.domain.service.ClusterSnapshotPort;
+import com.jconfperu.agentaiquarkus.domain.service.ResponseCachePort;
 import com.jconfperu.agentaiquarkus.domain.service.WriteAgentPort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -11,41 +13,62 @@ import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
 /**
- * Caso de uso de OPERACIÓN: valida la confirmación explícita del usuario y
- * enruta la petición al agente de escritura. Registra una traza de auditoría con
- * el usuario autenticado y el traceparent para poder correlacionar la mutación.
+ * Caso de uso de OPERACIÓN: valida la confirmación, aplica guardrails, ejecuta el
+ * agente de escritura y luego invalida el cache y refresca el snapshot para que
+ * la siguiente consulta refleje el clúster real.
  */
 @ApplicationScoped
 @Slf4j
 public class OperateAgentUseCase {
 
     private final WriteAgentPort writeAgent;
+    private final MemoryIdResolver memoryIdResolver;
+    private final RequestGuard requestGuard;
+    private final ResponseCachePort responseCache;
+    private final ClusterSnapshotPort clusterSnapshot;
+    private final TokenUsageRecorder tokenUsage;
     private final JsonWebToken jwt;
 
     @Inject
-    public OperateAgentUseCase(WriteAgentPort writeAgent, JsonWebToken jwt) {
+    public OperateAgentUseCase(WriteAgentPort writeAgent,
+                               MemoryIdResolver memoryIdResolver,
+                               RequestGuard requestGuard,
+                               ResponseCachePort responseCache,
+                               ClusterSnapshotPort clusterSnapshot,
+                               TokenUsageRecorder tokenUsage,
+                               JsonWebToken jwt) {
         this.writeAgent = writeAgent;
+        this.memoryIdResolver = memoryIdResolver;
+        this.requestGuard = requestGuard;
+        this.responseCache = responseCache;
+        this.clusterSnapshot = clusterSnapshot;
+        this.tokenUsage = tokenUsage;
         this.jwt = jwt;
     }
 
     /**
      * Ejecuta una operación de escritura sobre el clúster.
      *
-     * @param request DTO con el mensaje y la confirmación explícita
+     * @param request DTO con mensaje, confirmación y conversación
      * @return la respuesta del agente de escritura
-     * @throws BadRequestException si {@code confirm} no es {@code true}
      */
     public AgentResponseDto operate(AgentOperateRequestDto request) {
-        // Human-in-the-loop: la mutación exige confirmación explícita del cliente.
         if (!Boolean.TRUE.equals(request.confirm())) {
             throw new BadRequestException("The operation requires 'confirm: true' to be executed");
         }
+        requestGuard.validateWrite(request.message());
 
-        // Auditoría: quién opera, con qué traza. El token nunca se loguea.
-        log.info("Operación de escritura solicitada por el usuario '{}'", jwt.getName());
+        String conversationId = memoryIdResolver.conversationId(request.conversationId());
+        String memoryId = memoryIdResolver.memoryId(conversationId);
+        log.info("Operación de escritura solicitada por '{}' (memoryId={})", jwt.getName(), memoryId);
 
-        AgentMessage message = new AgentMessage(request.message());
-        String answer = writeAgent.operate(message.content());
-        return new AgentResponseDto("write", answer);
+        String answer = writeAgent.operate(memoryId, request.message());
+
+        // El clúster cambió: invalidar respuestas cacheadas y refrescar el snapshot.
+        responseCache.clearAll();
+        clusterSnapshot.refreshNow();
+
+        return new AgentResponseDto("write", answer, conversationId, "NONE",
+                AgentResponseDto.TokenUsageDto.of(tokenUsage.input(), tokenUsage.output()));
     }
 }

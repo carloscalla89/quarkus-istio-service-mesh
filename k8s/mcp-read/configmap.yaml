@@ -9,4 +9,7 @@ data:
   config.toml: |
     port = "9001"
     read_only = true
+    # El JWT del usuario valida el acceso (via BFF); la API de K8s se ejecuta con
+    # la ServiceAccount (view). Evita que el token de Keycloak se use como credencial K8s.
+    cluster_auth_mode = "kubeconfig"
     toolsets = ["core", "config"]

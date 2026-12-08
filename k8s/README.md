@@ -35,6 +35,12 @@ El agente se despliega después de construir su imagen (ver `agent-ai-quarkus/Do
 kubectl --context kind-k8s-demos-cluster -n mcp-system create secret generic gemini-api-key \
   --from-literal=GEMINI_API_KEY=<tu-clave>   # una sola vez (plantilla: agent/secret-gemini.yaml.example)
 
+# Conexión a PostgreSQL (Neon) para memoria y RAG
+kubectl --context kind-k8s-demos-cluster -n mcp-system create secret generic neon-db \
+  --from-literal=DB_URL='jdbc:postgresql://<host>/conversational?sslmode=require&channelBinding=require' \
+  --from-literal=DB_USER='<usuario>' \
+  --from-literal=DB_PASSWORD='<password>'   # plantilla: agent/secret-neon-db.yaml.example
+
 kubectl --context kind-k8s-demos-cluster apply -f agent/deployment.yaml
 kubectl --context kind-k8s-demos-cluster apply -f agent/service.yaml
 ```
@@ -76,7 +82,7 @@ para practicar el diagnóstico del agente: `Running`, `CrashLoopBackOff`,
 - [`frontend/`](frontend/): namespace `front-apps` con el Deployment/Service de la
   SPA React (`agent-ui`), servida por nginx como estáticos.
 - [`gateway/`](gateway/): `Gateway` (Istio) y `HTTPRoute`s que enrutan un único
-  punto de entrada HTTP: `/` → `agent-ui`, `/mitocode` → `agent-ai-quarkus`,
+  punto de entrada HTTP: `/` → `agent-ui`, `/jconfperu` → `agent-ai-quarkus`,
   `/realms` → `keycloak`. Incluye los `ReferenceGrant` cross-namespace.
 
 ```bash

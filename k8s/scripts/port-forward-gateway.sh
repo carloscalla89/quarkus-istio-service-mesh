@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # Port-forward del Gateway API del demo (Istio) al puerto local 9090.
-# Un único punto de entrada: UI (/), agente (/mitocode) y Keycloak (/realms).
+# Un único punto de entrada: UI (/), agente (/jconfperu) y Keycloak (/realms).
 #
 # Uso:
 #   ./port-forward-gateway.sh
@@ -41,7 +41,7 @@ fi
 
 echo "Port-forward ${SERVICE} ${LOCAL_PORT} -> ${REMOTE_PORT} (contexto ${KCTX}, ns ${NAMESPACE})"
 echo "UI       : http://localhost:${LOCAL_PORT}/"
-echo "Agente   : http://localhost:${LOCAL_PORT}/mitocode/api/v1/agent-ai-quarkus"
+echo "Agente   : http://localhost:${LOCAL_PORT}/jconfperu/api/v1/agent-ai-quarkus"
 echo "Keycloak : http://localhost:${LOCAL_PORT}/realms/jconf"
 echo "Ctrl+C para detener."
 echo

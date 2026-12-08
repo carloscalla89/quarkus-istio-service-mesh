@@ -1,0 +1,40 @@
+server {
+    listen ${PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 'ok';
+    }
+
+    # API del agente (Cloud Run) — same origin para la SPA.
+    location /jconfperu/ {
+        proxy_pass ${AGENT_URL}/jconfperu/;
+        proxy_http_version 1.1;
+        # Cloud Run enruta por Host/SNI: no reenviar el Host de la UI.
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 900s;
+    }
+
+    # Keycloak (IP pública / LB de GKE).
+    location /realms/ {
+        proxy_pass ${KEYCLOAK_URL}/realms/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        # Keycloak (hostname v2) valida el Origin del navegador: como el browser
+        # habla same-origin con la UI, reescribimos el Origin al del upstream.
+        proxy_set_header Origin "${KEYCLOAK_URL}";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

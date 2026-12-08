@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # Levanta los port-forward del demo y los detiene juntos:
-#   - Gateway API (Istio): 9090 -> 80   (UI + /mitocode + /realms)
+#   - Gateway API (Istio): 9090 -> 80   (UI + /jconfperu + /realms)
 #   - agente-ai-quarkus:   8080 -> 8080 (acceso directo, para Postman)
 #   - keycloak:            8090 -> 8080 (acceso directo, para Postman)
 #
@@ -34,7 +34,7 @@ KC_PID=$!
 
 echo
 echo "UI (vía Gateway) : http://localhost:${GATEWAY_PORT:-9090}/"
-echo "Agente directo   : http://localhost:${AGENT_PORT:-8080}/mitocode/api/v1/agent-ai-quarkus"
+echo "Agente directo   : http://localhost:${AGENT_PORT:-8080}/jconfperu/api/v1/agent-ai-quarkus"
 echo "Keycloak directo : http://localhost:${KC_PORT:-8090}/realms/jconf"
 echo "Ctrl+C para detener todo."
 echo

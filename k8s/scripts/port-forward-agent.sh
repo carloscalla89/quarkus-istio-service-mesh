@@ -39,7 +39,7 @@ if is_port_busy "${LOCAL_PORT}"; then
 fi
 
 echo "Port-forward ${SERVICE} ${LOCAL_PORT} -> ${REMOTE_PORT} (contexto ${KCTX}, ns ${NAMESPACE})"
-echo "Base URL: http://localhost:${LOCAL_PORT}/mitocode/api/v1/agent-ai-quarkus"
+echo "Base URL: http://localhost:${LOCAL_PORT}/jconfperu/api/v1/agent-ai-quarkus"
 echo "Ctrl+C para detener."
 echo
 

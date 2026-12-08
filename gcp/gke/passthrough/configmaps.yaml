@@ -1,0 +1,29 @@
+# Overlay passthrough: el token del usuario se envía al API server.
+# Aplicar DESPUÉS del despliegue primary (mismos nombres de ConfigMap).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-mcp-read-config
+  namespace: mcp-system
+data:
+  config.toml: |
+    port = "9001"
+    read_only = true
+    require_oauth = true
+    authorization_url = "http://keycloak.keycloak.svc.cluster.local/realms/jconf"
+    cluster_auth_mode = "passthrough"
+    toolsets = ["core", "config"]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-mcp-write-config
+  namespace: mcp-system
+data:
+  config.toml: |
+    port = "9002"
+    require_oauth = true
+    authorization_url = "http://keycloak.keycloak.svc.cluster.local/realms/jconf"
+    cluster_auth_mode = "passthrough"
+    toolsets = ["core", "config"]
+    disabled_tools = ["resources_delete", "pods_delete", "pods_exec", "pods_run"]

@@ -11,7 +11,7 @@ const PRESETS = [
 
 export default function LoginPanel({ onLogin }: { onLogin: (session: Session) => void }) {
   const [username, setUsername] = useState('operator')
-  const [password, setPassword] = useState('jconf2026')
+  const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -30,21 +30,14 @@ export default function LoginPanel({ onLogin }: { onLogin: (session: Session) =>
 
   return (
     <div className="login-wrap">
-      <p className="login-title">
-        Autentícate contra Keycloak (realm <b>jconf</b>) para consultar el clúster a
-        través del agente. La ruta <code>/realms</code> la resuelve el Gateway API.
-      </p>
       <form className="panel stack" onSubmit={submit}>
-        <h2>Login · Keycloak</h2>
+        <h2>Login</h2>
         <div className="presets">
           {PRESETS.map(preset => (
             <button
               type="button"
               key={preset.username}
-              onClick={() => {
-                setUsername(preset.username)
-                setPassword('jconf2026')
-              }}
+              onClick={() => setUsername(preset.username)}
             >
               {preset.label}
             </button>
@@ -72,9 +65,6 @@ export default function LoginPanel({ onLogin }: { onLogin: (session: Session) =>
         <button className="primary" disabled={loading || !username || !password}>
           {loading ? 'Autenticando…' : 'Entrar'}
         </button>
-        <div className="hint">
-          Password grant solo para la demo. En producción sería authorization-code + PKCE.
-        </div>
       </form>
     </div>
   )

@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 # Port-forward del Gateway API del demo (Istio) al puerto local 9090.
-# Un único punto de entrada: UI (/), agente (/mitocode) y Keycloak (/realms).
+# Un único punto de entrada: UI (/), agente (/jconfperu) y Keycloak (/realms).
 #
 # Uso (PowerShell):
 #   .\port-forward-gateway.ps1
@@ -22,7 +22,7 @@ if (Get-NetTCPConnection -LocalPort $LocalPort -State Listen -ErrorAction Silent
 
 Write-Host "Port-forward $Service $LocalPort -> $RemotePort (contexto $Context, ns $Namespace)"
 Write-Host "UI       : http://localhost:$LocalPort/"
-Write-Host "Agente   : http://localhost:$LocalPort/mitocode/api/v1/agent-ai-quarkus"
+Write-Host "Agente   : http://localhost:$LocalPort/jconfperu/api/v1/agent-ai-quarkus"
 Write-Host "Keycloak : http://localhost:$LocalPort/realms/jconf"
 Write-Host "Ctrl+C para detener.`n"
 

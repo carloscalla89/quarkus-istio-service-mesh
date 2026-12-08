@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { queryAgent } from '../api/agent'
+import type { AgentResult, TokenUsage } from '../types'
+import { formatTokens } from '../utils'
 
 const PODS = ['app-healthy', 'app-crashloop', 'app-image-error', 'app-oom', 'app-pending']
 
@@ -44,21 +46,30 @@ function parseAnswer(answer: string): Record<string, string> {
   return parsed
 }
 
-export default function ClusterStatus({ token }: { token: string }) {
+export default function ClusterStatus({
+  token,
+  onUsage,
+}: {
+  token: string
+  onUsage?: (usage: TokenUsage) => void
+}) {
   const [statuses, setStatuses] = useState<Record<string, string> | null>(null)
   const [raw, setRaw] = useState('')
+  const [result, setResult] = useState<AgentResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
   async function refresh() {
     setLoading(true)
     setError('')
-    const result = await queryAgent(token, QUESTION)
-    if (result.ok && result.data) {
-      setRaw(result.data.answer)
-      setStatuses(parseAnswer(result.data.answer))
+    const response = await queryAgent(token, QUESTION, 'status')
+    setResult(response)
+    if (response.ok && response.data) {
+      setRaw(response.data.answer)
+      setStatuses(parseAnswer(response.data.answer))
+      if (response.data.tokens) onUsage?.(response.data.tokens)
     } else {
-      setError(`[${result.error?.status}] ${result.error?.message}`)
+      setError(`[${response.error?.status}] ${response.error?.message}`)
     }
     setLoading(false)
   }
@@ -67,12 +78,20 @@ export default function ClusterStatus({ token }: { token: string }) {
 
   return (
     <section className="panel stack">
-      <h2>Estado del clúster (vía agente + MCP)</h2>
+      <h2>Estado del clúster (MCP → snapshot en BD)</h2>
       <div className="row">
         <button className="primary" onClick={refresh} disabled={loading}>
           {loading ? 'Consultando…' : 'Refrescar estado'}
         </button>
         {statuses && <span className="hint">pods demo=jconf26 · namespace apps</span>}
+        {result?.data?.cache === 'HIT' && (
+          <span className="cache-hit">CACHE HIT · 0 tokens</span>
+        )}
+        {result?.data?.tokens && result.data.cache !== 'HIT' && (
+          <span className="tokens">
+            ↑{formatTokens(result.data.tokens.input)} ↓{formatTokens(result.data.tokens.output)}
+          </span>
+        )}
       </div>
 
       {error && <div className="error-box">{error}</div>}
@@ -100,7 +119,7 @@ export default function ClusterStatus({ token }: { token: string }) {
 
       {!statuses && !loading && (
         <div className="hint">
-          Pulsa “Refrescar estado” para que el agente consulte el clúster y pinte los estados.
+          Pulsa “Refrescar estado” para que el agente responda desde el snapshot (BD) o MCP y pinte los estados.
         </div>
       )}
     </section>

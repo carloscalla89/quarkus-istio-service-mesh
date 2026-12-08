@@ -11,8 +11,9 @@ public interface ReadAgentPort {
      * Consulta el clúster en modo solo lectura y devuelve una respuesta en
      * lenguaje natural.
      *
-     * @param prompt petición del usuario
+     * @param memoryId identificador de la memoria conversacional (usuario:conversación)
+     * @param prompt   petición del usuario
      * @return la respuesta generada por el modelo
      */
-    String answer(String prompt);
+    String answer(String memoryId, String prompt);
 }

@@ -1,0 +1,15 @@
+# LB público de Keycloak (IP estática reservada).
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  type: LoadBalancer
+  loadBalancerIP: __KEYCLOAK_IP__
+  selector:
+    app: keycloak
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

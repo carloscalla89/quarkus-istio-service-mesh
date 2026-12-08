@@ -20,7 +20,7 @@ if (Get-NetTCPConnection -LocalPort $LocalPort -State Listen -ErrorAction Silent
 }
 
 Write-Host "Port-forward $Service $LocalPort -> $RemotePort (contexto $Context, ns $Namespace)"
-Write-Host "Base URL: http://localhost:$LocalPort/mitocode/api/v1/agent-ai-quarkus"
+Write-Host "Base URL: http://localhost:$LocalPort/jconfperu/api/v1/agent-ai-quarkus"
 Write-Host "Ctrl+C para detener.`n"
 
 kubectl --context $Context -n $Namespace port-forward "svc/$Service" "${LocalPort}:${RemotePort}"

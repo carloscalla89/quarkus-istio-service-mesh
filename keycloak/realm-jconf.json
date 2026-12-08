@@ -28,7 +28,31 @@
       "fullScopeAllowed": true,
       "attributes": {
         "access.token.lifespan": "1800"
-      }
+      },
+      "protocolMappers": [
+        {
+          "name": "kubernetes-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "kubernetes",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "agent-service",
+      "name": "Agent service (client credentials)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "agent-service-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": true
     }
   ],
   "users": [
@@ -67,6 +91,12 @@
       "credentials": [
         { "type": "password", "value": "jconf2026", "temporary": false }
       ]
+    },
+    {
+      "username": "service-account-agent-service",
+      "enabled": true,
+      "serviceAccountClientId": "agent-service",
+      "realmRoles": ["operator"]
     }
   ]
 }

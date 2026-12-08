@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/mitocode': { target: 'http://localhost:9090', changeOrigin: true },
+      '/jconfperu': { target: 'http://localhost:9090', changeOrigin: true },
       '/realms': { target: 'http://localhost:9090', changeOrigin: true },
     },
   },

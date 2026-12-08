@@ -1,0 +1,34 @@
+# Deployment de prueba para la demo de ESCRITURA (/operate).
+# El agente lo escala (resources_scale); el RBAC de mcp-edit lo permite y
+# el snapshot lo muestra tras la invalidación del cache.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-scale
+  namespace: default
+  labels:
+    demo: jconf26
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demo-scale
+  template:
+    metadata:
+      labels:
+        app: demo-scale
+        demo: jconf26
+    spec:
+      containers:
+        - name: demo-scale
+          image: nginx:1.27-alpine
+          ports:
+            - name: http
+              containerPort: 80
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi

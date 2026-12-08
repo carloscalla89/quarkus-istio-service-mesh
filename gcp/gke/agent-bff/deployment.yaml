@@ -1,0 +1,51 @@
+# BFF: capa pública del plano de datos (valida JWT, allowlist, proxy a los MCP).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-bff
+  namespace: mcp-system
+  labels:
+    app: agent-bff
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-bff
+  template:
+    metadata:
+      labels:
+        app: agent-bff
+    spec:
+      containers:
+        - name: agent-bff
+          image: __AR_IMAGE_BFF__
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # El Service interno de Keycloak expone el puerto 80 (targetPort 8080);
+            # el issuer del token sigue siendo el de KC_HOSTNAME (:8080).
+            - name: JWT_PUBLIC_KEY_LOCATION
+              value: "http://keycloak.keycloak.svc.cluster.local/realms/jconf/protocol/openid-connect/certs"
+            - name: JWT_ISSUER
+              value: "http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf"
+            - name: MCP_READ_URL
+              value: "http://k8s-mcp-read.mcp-system.svc.cluster.local:9001/mcp"
+            - name: MCP_WRITE_URL
+              value: "http://k8s-mcp-write.mcp-system.svc.cluster.local:9002/mcp"
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi

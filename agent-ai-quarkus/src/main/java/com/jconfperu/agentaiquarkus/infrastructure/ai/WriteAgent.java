@@ -1,18 +1,23 @@
 package com.jconfperu.agentaiquarkus.infrastructure.ai;
 
 import com.jconfperu.agentaiquarkus.domain.service.WriteAgentPort;
+import com.jconfperu.agentaiquarkus.infrastructure.ai.guardrail.SecretRedactionGuardrail;
+import dev.langchain4j.service.MemoryId;
 import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
+import dev.langchain4j.service.guardrail.OutputGuardrails;
 import io.quarkiverse.langchain4j.RegisterAiService;
 import io.quarkiverse.langchain4j.mcp.runtime.McpToolBox;
+import jakarta.enterprise.context.ApplicationScoped;
 
 /**
  * Agente de ESCRITURA NO DESTRUCTIVA. Implementa {@link WriteAgentPort} y queda
  * conectado únicamente al servidor MCP {@code k8s-write}, que oculta las
- * herramientas destructivas ({@code disabled_tools} = delete/exec/run). Puede
- * crear/escalar/actualizar recursos, pero no borrarlos.
+ * herramientas destructivas. El RAG se desactiva aquí para que el agente operativo
+ * se centre en la acción real y no en documentación.
  */
-@RegisterAiService
+@RegisterAiService(retrievalAugmentor = RegisterAiService.NoRetrievalAugmentorSupplier.class)
+@ApplicationScoped
 public interface WriteAgent extends WriteAgentPort {
 
     @SystemMessage("""
@@ -25,7 +30,8 @@ public interface WriteAgent extends WriteAgentPort {
             - Si una operación falla, explica el error y sugiere el siguiente paso.
             - Confirma el resultado real devuelto por la herramienta, no asumas el estado.
             """)
+    @OutputGuardrails({SecretRedactionGuardrail.class})
     @McpToolBox("k8s-write")
     @Override
-    String operate(@UserMessage String prompt);
+    String operate(@MemoryId String memoryId, @UserMessage String prompt);
 }

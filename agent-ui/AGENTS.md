@@ -6,10 +6,13 @@ para leer/operar el clúster de Kubernetes. Pensada para la demo del JConf Perú
 ## Qué muestra
 
 - **Login** contra Keycloak (realm `jconf`) con presets `developer`, `operator`, `sre`.
-- **Chat** con el agente de lectura (`POST /query`) y el `trace_id` de cada respuesta.
-- **Estado del clúster**: badges de los pods demo (`demo=jconf26`) obtenidos
-  preguntándole al agente (todo pasa por el MCP).
-- **Operaciones** (`POST /operate`) con `confirm` obligatorio; deshabilitado para `developer`.
+- **Una sola pantalla** con el chat del agente y un **selector de modo**:
+  - `Clúster (MCP+BD)` → `POST /query` (estado vivo + snapshot).
+  - `Conocimiento (RAG)` → `POST /knowledge` (8 documentos en pgvector).
+- Una **única ventana de resultado**; cada consulta reemplaza la anterior.
+- Badge **entrada / salida / total** de tokens arriba de la respuesta (verde =
+  desde memoria/caché, ámbar = llamada al LLM) y total de sesión en el header.
+- Panel de **escritura** (`/operate`) solo para roles `operator`/`sre`.
 
 ## Routing (Gateway API)
 
@@ -17,7 +20,7 @@ La SPA habla siempre contra su propio origin; el Gateway de Istio enruta:
 
 | Ruta | Backend |
 |---|---|
-| `/mitocode/*` | `svc/agent-ai-quarkus` (ns `mcp-system`) |
+| `/jconfperu/*` | `svc/agent-ai-quarkus` (ns `mcp-system`) |
 | `/realms/*` | `svc/keycloak` (ns `keycloak`) |
 | `/*` | `svc/agent-ui` (esta SPA) |
 

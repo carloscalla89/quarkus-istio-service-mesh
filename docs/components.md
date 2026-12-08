@@ -1,66 +1,131 @@
 # Diagrama de componentes (módulo Quarkus)
 
-Detalle interno de `agent-ai-quarkus` con sus capas Clean Architecture y el flujo
-de una petición desde el recurso REST hasta los servidores MCP.
+Detalle interno de `agent-ai-quarkus`: recursos REST, casos de uso, guardrails,
+agentes `@AiService`, memoria persistente, RAG, caché de respuestas, snapshot del
+clúster y medición de tokens.
 
 ## Diagrama
 
 ```mermaid
 flowchart LR
-    Dev["Postman"] -->|"traceparent + JWT"| TF["RequestResponseLoggingFilter"]
+    Dev["Postman / agent-ui (vía Gateway)"] -->|"traceparent + JWT"| TF["RequestResponseLoggingFilter"]
 
     subgraph rest["infrastructure/input/rest"]
-        QR["AgentQueryResource<br/>@RolesAllowed developer, operator, sre"]
-        OR["AgentOperateResource<br/>@RolesAllowed operator, sre"]
-    end
-
-    subgraph sec["Seguridad"]
-        JWT["SmallRye JWT<br/>(valida Authorization)"]
-        MAP["Exception mappers<br/>ErrorResponseDto (400/401/403/500)"]
+        QR["AgentQueryResource<br/>/query"]
+        OR["AgentOperateResource<br/>/operate"]
+        KR["AgentKnowledgeResource<br/>/knowledge"]
     end
 
     subgraph app["application"]
-        QU["QueryAgentUseCase"]
-        OU["OperateAgentUseCase<br/>(exige confirm:true)"]
+        RG["RequestGuard<br/>(guardrails de entrada)"]
+        QU["QueryAgentUseCase<br/>cache HIT/MISS"]
+        OU["OperateAgentUseCase<br/>invalida cache"]
+        KU["KnowledgeUseCase"]
+        MID["MemoryIdResolver"]
+        TUR["TokenUsageRecorder"]
     end
 
     subgraph ai["infrastructure/ai"]
-        RA["ReadAgent<br/>(@AiService)"]
-        WA["WriteAgent<br/>(@AiService)"]
+        RA["ReadAgent (@AiService)"]
+        WA["WriteAgent (@AiService)"]
+        KA["KnowledgeAgent (@AiService)"]
+        MP["PostgresChatMemoryProvider"]
+        OG["SecretRedactionGuardrail"]
+        ST["ClusterSnapshotTools<br/>(tool local)"]
+        TL["TokenUsageListener"]
     end
 
-    D["domain<br/>model · service(ports) · dto"]
+    subgraph pers["infrastructure/output/persistence"]
+        CS["PanacheChatMemoryStore"]
+        CR["ChatMemoryMessageRepository"]
+        RC["AgentResponseCache"]
+        SP["ClusterSnapshotPoller<br/>@Scheduled 15s"]
+        SR["ClusterSnapshotRepository"]
+    end
 
-    RM["k8s-mcp-read<br/>(MCP read_only)"]
-    WM["k8s-mcp-write<br/>(MCP no-destructive)"]
-    KC["Keycloak<br/>(realm jconf)"]
+    subgraph sec["Seguridad"]
+        JWT["SmallRye JWT"]
+        MAP["Exception mappers<br/>400/401/403/422/500"]
+    end
 
-    TF -->|"1. sin traceparent → 400"| MAP
-    TF -->|"2. 401/403 según rol"| JWT
-    JWT -.->|"3. JWKS"| KC
-    QR --> QU --> RA -->|"@McpToolBox k8s-read"| RM
-    OR --> OU --> WA -->|"@McpToolBox k8s-write"| WM
-    QU -.-> D
-    OU -.-> D
+    PG["Neon PostgreSQL<br/>memoria · RAG · caché · snapshot"]
+    VEC["kb_embeddings (pgvector)"]
+    RM["k8s-mcp-read"]
+    WM["k8s-mcp-write"]
+    KC["Keycloak"]
+
+    TF --> MAP
+    TF --> JWT
+    JWT -.-> KC
+    QR --> QU
+    OR --> OU
+    KR --> KU
+    QU --> RG
+    OU --> RG
+    KU --> RG
+    QU --> MID
+    OU --> MID
+    KU --> MID
+    QU --> RA
+    OU --> WA
+    KU --> KA
+    QU --> RC
+    KU --> RC
+    OU --> RC
+    OU --> SP
+    RA --> RM
+    WA --> WM
+    KA --> VEC
+    RA -.-> VEC
+    RA --> ST
+    ST --> SR
+    SP --> RM
+    SP --> SR
+    RA --> MP
+    WA --> MP
+    KA --> MP
+    MP --> CS
+    CS --> CR
+    CR --> PG
+    RC --> PG
+    SR --> PG
+    QU --> TUR
+    KU --> TUR
+    OU --> TUR
+    TL --> TUR
+    RA -.-> TL
+    WA -.-> TL
+    KA -.-> TL
+    RA -.-> OG
+    WA -.-> OG
+    KA -.-> OG
 ```
 
-## Flujo numerado
+## Flujo de una petición
 
-1. El filtro `RequestResponseLoggingFilter` exige `traceparent` válido; sin él, `400`.
-2. SmallRye JWT valida el `Authorization: Bearer` contra el JWKS de Keycloak; token
-   inválido → `401`, rol insuficiente → `403` (mappers con `ErrorResponseDto`).
-3. El recurso autorizado invoca el caso de uso, que traduce el DTO al dominio y (en
-   `/operate`) valida `confirm: true` antes de actuar.
-4. El caso de uso llama al puerto (`ReadAgentPort` / `WriteAgentPort`), implementado
-   por el `@AiService` correspondiente.
-5. El `@AiService` invoca solo las tools del MCP server indicado en `@McpToolBox`.
+1. `RequestResponseLoggingFilter` exige `traceparent`; sin él → `400`.
+2. SmallRye JWT valida el `Authorization: Bearer` (401/403 vía mappers).
+3. El recurso invoca el caso de uso: `RequestGuard` (entrada) → **422** si falla.
+4. **Cache**: `sha256(memoryId + pregunta)`; si hay hit vigente → respuesta de la BD
+   con `cache=HIT` y `tokens=0` (no se llama al LLM).
+5. `MemoryIdResolver` compone `memoryId = usuario:conversación`; el `@AiService` usa
+   `PostgresChatMemoryProvider` (memoria en Neon) y, según el caso, MCP read/write,
+   el snapshot local y/o el retriever RAG (pgvector).
+6. `TokenUsageListener` suma los tokens de todos los round-trips; la respuesta
+   incluye `data.tokens`.
+7. `SecretRedactionGuardrail` (salida) redacta secretos antes de responder.
+8. En `operate`: se invalida `agent_response_cache` y se refresca el snapshot.
 
 ## Componentes clave
 
 | Componente | Responsabilidad |
 |---|---|
-| `RequestResponseLoggingFilter` | traceparent + MDC (`trace_id`/`span_id`/`parent_id`) |
-| `AgentQueryResource` / `AgentOperateResource` | transporte del DTO y status desde `statusCode` |
-| `QueryAgentUseCase` / `OperateAgentUseCase` | orquestación y auditoría |
-| `ReadAgent` / `WriteAgent` | `@AiService` de LangChain4j (`@SystemMessage`, `@McpToolBox`) |
-| `GenericResponseDto` / `ErrorResponseDto` | contratos genéricos de respuesta/error |
+| `RequestGuard` | guardrails de entrada sobre el mensaje crudo (antes de RAG) |
+| `SecretRedactionGuardrail` | guardrail de salida: redacta JWT/claves/contraseñas |
+| `PostgresChatMemoryProvider` + `PanacheChatMemoryStore` | memoria por `memoryId` con transacción propia |
+| `AgentResponseCache` + `AgentResponseCacheRepository` | cache de respuestas con TTL e invalidación |
+| `ClusterSnapshotPoller` | alimenta `cluster_snapshot` desde MCP cada 15s |
+| `ClusterSnapshotTools` | tool local `clusterSnapshot()` que lee el snapshot (BD) |
+| `TokenUsageRecorder` + `TokenUsageListener` | acumula y expone los tokens por petición |
+| `KnowledgeAgent` + `/knowledge` | RAG vertical con pgvector + ingesta propia |
+| `GuardrailViolationInputMapper` | 422 con `ErrorResponseDto` |
