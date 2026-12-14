@@ -13,7 +13,6 @@ agente resuelta en el sidecar de Istio** (el microservicio no valida la firma).
 | [`agent-ai-quarkus/`](agent-ai-quarkus/) | Microservicio Quarkus (Clean Architecture) con dos agentes `@AiService` |
 | [`k8s-ui/`](k8s-ui/) | SPA React + Vite que muestra la interacción MCP y los estados del clúster |
 | [`k8s/`](k8s/) | Manifiestos: namespaces, RBAC, MCP servers, `mcp-gateway`, NetworkPolicy, agente, frontend y Gateway API |
-| [`gcp/`](gcp/) | Despliegue GCP: GKE Standard (zonal), Cloud Run, Secret Manager, Scheduler y scripts de despliegue |
 | [`keycloak/`](keycloak/) | Preconfiguración del realm `jconf` (usuarios developer/operator/sre) |
 | [`docs/`](docs/) | Diagramas de arquitectura y componentes (Mermaid) |
 | [`AGENTS.md`](AGENTS.md) | Guía para agentes de código y convenciones del repo |
@@ -40,12 +39,74 @@ agent-ai-quarkus ──(Bearer JWT)──► mcp-gateway (Istio, ns mcp-system :
 
 Detalle completo en [`docs/architecture.md`](docs/architecture.md).
 
-## GCP (Cloud Run + GKE Standard zonal)
+## Seguridad en capas (service mesh + mínimo privilegio)
 
-La misma demo desplegada en Google Cloud: front y agente en **Cloud Run** (agente
-native), MCP + Keycloak + un **Gateway interno (GKE Gateway API)** en **GKE Standard (zonal)**,
-Neon como base de datos y Secret Manager/Cloud Scheduler como plataforma.
-Guía: [`gcp/README.md`](gcp/README.md); diagrama: [`docs/gcp-architecture.md`](docs/gcp-architecture.md).
+La demo corre sobre **Istio service mesh**: el agente (`experience-interface`) y
+los MCP servers (`mcp-system`) llevan sidecar (`2/2`) y todo el tráfico interno es
+mTLS. Sobre esa base se apilan capas independientes, de modo que cada una
+bloquearía por sí sola un acceso indebido:
+
+| # | Capa | Recursos | Efecto |
+|---|---|---|---|
+| 1 | Transporte | **un único `PeerAuthentication`** (`default` en `istio-system`, `mode: STRICT`, ver `k8s/mesh/meshwide/peerauthentication-mtls-strict.yaml`) | Todo workload con sidecar exige mTLS; texto plano entre pods → `connection reset`. Keycloak queda fuera de la malla (excepción documentada para JWKS/token). |
+| 2 | Red | `NetworkPolicy` **default-deny + allowlist** en `experience-interface` y `mcp-system` | Solo se abren tres flujos: `front-gateway` → agente, agente → `mcp-gateway` y `mcp-gateway` → MCP servers. Ningún pod alcanza los MCP saltándose el gateway. |
+| 3 | Identidad (authN) | `RequestAuthentication` con el realm `jconf` y JWKS de Keycloak | El sidecar valida firma e `iss` del JWT. En el agente el payload ya verificado se publica en `x-jwt-payload`; el microservicio **no** valida la firma (sin SmallRye JWT). |
+| 4 | Autorización (authZ) | `AuthorizationPolicy` **ALLOW estrictas** (todo lo no listado → `403`) | Se exige **identidad mTLS** (ServiceAccount) + `requestPrincipals` (token válido) + **rol del realm por path**. |
+| 5 | Aplicación | RBAC de Kubernetes (`view` / `mcp-editor`), `read_only` / `disabled_tools` de cada MCP, guardrails de entrada/salida y `traceparent` obligatorio | Un token válido no basta: el permiso efectivo sobre el clúster y sobre las tools se recorta también en la app y en los MCP servers. |
+
+### Quién puede hablar con quién
+
+| Origen → destino | Puerto | Control |
+|---|---|---|
+| `front-gateway-istio` (ns `front-apps`) → `agent-ai-quarkus` | 8080 | NetworkPolicy + AuthorizationPolicy: solo ese SA; `/query` y `/knowledge` → `developer`/`operator`/`sre`, `/operate` → `operator`/`sre` |
+| `agent-ai-quarkus` → `mcp-gateway-istio` | 8080 | NetworkPolicy + JWT del usuario (o `client_credentials` del cliente `agent-service` para el poller) |
+| `mcp-gateway-istio` → `k8s-mcp-read` / `k8s-mcp-write` | 9001 / 9002 | NetworkPolicy + AuthorizationPolicy por pod: solo el SA del gateway y el rol por path |
+| cualquier otro pod → agente, gateway o MCP | — | **denegado** (default-deny) |
+
+### Por qué cada uno va donde va
+
+El `mcp-gateway` usa `requestPrincipals` y los MCP servers `principals`: son dos
+identidades distintas y complementarias, no dos formas de escribir lo mismo.
+
+| | `requestPrincipals` (mcp-gateway) | `principals` (MCP servers) |
+|---|---|---|
+| Identidad | **Del usuario** que trae el JWT | **Del workload** que abre la conexión (mTLS) |
+| Origen | `sub` del token validado por `RequestAuthentication` | Certificado del cliente (`cluster.local/ns/<ns>/sa/<sa>`) |
+| `["*"]` | cualquier petición con un JWT **válido** del realm `jconf` | — |
+| Requiere | `RequestAuthentication` en el listener del gateway | mTLS STRICT entre gateway y MCP |
+| Sin ello | sin token → principal vacío → `403` (token inválido → `401`) | sin certificado → principal vacío → `403` |
+
+- **En el `mcp-gateway`** el cliente es variable (agente, `curl`, Postman por
+  port-forward): se exige un **usuario autenticado con el rol del path**. Fijar
+  `principals` aquí rompería a los clientes fuera de la malla (no tienen
+  certificado) y es innecesario: el gateway es el borde de confianza del plano MCP.
+- **En los MCP servers** el único llamador legítimo es el pod del gateway, así que se
+  fija su identidad criptográfica: aunque otro pod de la malla (el propio agente o
+  un pod comprometido) se saltara la NetworkPolicy con un JWT válido, su certificado
+  no es `sa/mcp-gateway-istio` → `403`. Eso frena el movimiento lateral;
+  `namespaces`/`serviceAccounts` no sirven porque se basan en labels.
+- **El agente combina ambas** (`k8s/mesh/agent/authorizationpolicy-agent.yaml`):
+  `principals` (solo `sa/front-gateway-istio`) **+** `requestPrincipals` **+** rol.
+- La condición por rol (`request.auth.claims[realm_access][roles]`) necesita JWT: en
+  el MCP funciona porque el gateway reenvía el token (`forwardOriginalToken: true`)
+  y el pod destino tiene su propio `RequestAuthentication`.
+
+### Validación del token en varios puntos
+
+El mismo JWT se revalida en cada salto, así que comprometer una capa no abre el
+resto: **sidecar del agente** (firma + `iss`, y publica `x-jwt-payload`),
+**`mcp-gateway`** (`jwt_authn` + rol por ruta) y **sidecar de cada MCP server**
+(defensa en profundidad: firma + `iss` + rol). Los `401/403` los emite Envoy con
+la forma del `ErrorResponseDto` (`k8s/mesh/*/envoyfilter-json-errors-*.yaml`); el
+detalle de la política que negó el acceso queda en el access log del `istio-proxy`.
+
+```bash
+# verificación del aislamiento: desde el pod del agente, texto plano al MCP → no responde
+kubectl --context kind-k8s-demos-cluster -n experience-interface \
+  exec deploy/agent-ai-quarkus -c istio-proxy -- \
+  curl -m 3 -s -o /dev/null -w '%{http_code}\n' \
+  http://k8s-mcp-read.mcp-system.svc.cluster.local:9001/healthz   # 000
+```
 
 ## Puesta en marcha
 

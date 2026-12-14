@@ -81,17 +81,46 @@ El `ClusterSnapshotPoller` del agente no tiene usuario en contexto: usa
 credenciales van en el Secret `keycloak-service-client`. Sin él, el gateway
 responde `403` y el snapshot deja de refrescarse.
 
-## Defensa en profundidad (opcional)
+## Identidad de workload vs identidad de usuario
 
-El gateway es la primera capa; con `k8s/mesh/` la validación se repite **en el
-sidecar del pod destino**:
+El gateway aplica `requestPrincipals` y los MCP servers `principals`: son dos
+identidades distintas y complementarias, no dos formas de escribir lo mismo.
+
+| | `requestPrincipals` (aquí, en el gateway) | `principals` (en los MCP servers) |
+|---|---|---|
+| Identidad | **Del usuario** que trae el JWT | **Del workload** que abre la conexión (mTLS) |
+| Origen | `sub` del token validado por `RequestAuthentication` | Certificado del cliente (`cluster.local/ns/<ns>/sa/<sa>`) |
+| `["*"]` | cualquier petición con un JWT **válido** del realm `jconf` | — |
+| Requiere | `RequestAuthentication` en el listener del gateway | mTLS STRICT entre gateway y MCP |
+| Sin ello | sin token → principal vacío → `403` (token inválido → `401`) | sin certificado → principal vacío → `403` |
+
+- **En el gateway** el cliente es variable (agente, `curl`, Postman por
+  port-forward): se exige un **usuario autenticado con el rol del path**. Fijar
+  `principals` aquí rompería a los clientes fuera de la malla (no tienen
+  certificado) y es innecesario: el gateway es el borde de confianza del plano MCP.
+- **En el MCP server** el único llamador legítimo es el pod del gateway, así que se
+  fija su identidad criptográfica. Aunque otro pod de la malla (el propio agente o
+  un pod comprometido) se saltara la NetworkPolicy con un JWT válido, su
+  certificado no es `sa/mcp-gateway-istio` → `403`. Eso frena el movimiento
+  lateral; `namespaces`/`serviceAccounts` no sirven porque se basan en labels.
+- **El agente combina ambas** (`k8s/mesh/agent/authorizationpolicy-agent.yaml`):
+  `principals` (solo `sa/front-gateway-istio`) **+** `requestPrincipals` **+** rol.
+- La condición por rol (`request.auth.claims[realm_access][roles]`) necesita JWT: en
+  el MCP funciona porque el gateway reenvía el token (`forwardOriginalToken: true`)
+  y el pod destino tiene su propio `RequestAuthentication`.
+
+## Defensa en profundidad (activa en el demo)
+
+El gateway es el borde; con `k8s/mesh/` la validación se repite **en el sidecar del
+pod destino** (el demo la aplica por defecto):
 
 - `RequestAuthentication` + `AuthorizationPolicy` por pod: solo el principal
-  `cluster.local/ns/mcp-system/sa/mcp-gateway-istio` con rol válido.
-- `PeerAuthentication STRICT` por workload + `DestinationRule ISTIO_MUTUAL`.
+  `cluster.local/ns/mcp-system/sa/mcp-gateway-istio` con rol del realm.
+- `PeerAuthentication STRICT` mesh-wide (`istio-system/default`) + `DestinationRule
+  ISTIO_MUTUAL` explícito hacia cada MCP.
 
-Ver [`../mesh/README.md`](../mesh/README.md). Sin eso, el gateway es la única
-capa de authN/authZ.
+Ver [`../mesh/README.md`](../mesh/README.md). Sin `k8s/mesh/` el gateway es la
+única capa de authN/authZ y solo queda la NetworkPolicy como control de red.
 
 ## Límites conocidos
 
@@ -100,7 +129,11 @@ capa de authN/authZ.
   el RBAC del clúster.
 - **Una réplica por MCP**: las sesiones MCP (`Mcp-Session-Id`) son stateful. Si se
   escala, añadir `DestinationRule` con `consistentHash` por ese header.
-- **mTLS**: `mcp-system` no tiene `PeerAuthentication` STRICT. Si se activara, el
-  gateway no podría hablar HTTP plano con los MCP (no tienen sidecar).
+- **mTLS**: los gateways **no llevan sidecar** (son Envoy), así que el
+  `PeerAuthentication` global no les aplica; el tramo agente → mcp-gateway es
+  HTTP + JWT (el gateway es el borde de confianza). El tramo **gateway → MCP sí es
+  mTLS STRICT**, y por eso el MCP ve el principal `sa/mcp-gateway-istio`. Si se
+  revierte la malla (`enable-mesh-mcp.sh --revert`) los MCP pierden el sidecar y las
+  políticas basadas en `principals` dejan de aplicarse: solo queda la NetworkPolicy.
 - **`EXTERNAL-IP`**: el Service `mcp-gateway-istio` es `LoadBalancer` y en kind
   queda `<pending>`; se usa el ClusterIP y port-forward.
