@@ -1,0 +1,91 @@
+# Deployment del agente Quarkus (namespace experience-interface). Se comunica por HTTP con:
+#  - mcp-gateway (Envoy, ns mcp-system): único camino a k8s-mcp-read / k8s-mcp-write; exige JWT
+#  - Keycloak (validación JWT del usuario + client_credentials para el poller)
+#  - Gemini (API key desde el Secret)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-ai-quarkus
+  namespace: experience-interface
+  labels:
+    app: agent-ai-quarkus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-ai-quarkus
+  template:
+    metadata:
+      labels:
+        app: agent-ai-quarkus
+    spec:
+      containers:
+        - name: agent-ai-quarkus
+          image: agent-ai-quarkus:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: MCP_READ_URL
+              value: "http://mcp-gateway-istio.mcp-system.svc.cluster.local:8080/mcp/read"
+            - name: MCP_WRITE_URL
+              value: "http://mcp-gateway-istio.mcp-system.svc.cluster.local:8080/mcp/write"
+            # Namespaces del read-model que alimenta el poller (incluye el propio
+            # namespace del agente tras la separación experience-interface/mcp-system).
+            - name: APP_SNAPSHOT_NAMESPACES
+              value: "apps,mcp-system,front-apps,experience-interface,keycloak,default"
+            - name: JWT_PUBLIC_KEY_LOCATION
+              value: "http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf/protocol/openid-connect/certs"
+            - name: JWT_ISSUER
+              value: "http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf"
+            # client_credentials: token de servicio para las llamadas MCP sin
+            # usuario en contexto (ClusterSnapshotPoller). El gateway exige JWT.
+            - name: KEYCLOAK_TOKEN_URL
+              value: "http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf/protocol/openid-connect/token"
+            - name: KEYCLOAK_CLIENT_ID
+              value: "agent-service"
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-service-client
+                  key: CLIENT_SECRET
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gemini-api-key
+                  key: GEMINI_API_KEY
+            - name: GEMINI_MODEL_ID
+              value: "gemini-3.8-flash"
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: neon-db
+                  key: DB_URL
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: neon-db
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: neon-db
+                  key: DB_PASSWORD
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 768Mi

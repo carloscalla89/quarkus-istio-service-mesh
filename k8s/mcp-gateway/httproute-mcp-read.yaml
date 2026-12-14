@@ -1,0 +1,29 @@
+# /mcp/read -> k8s-mcp-read (solo lectura).
+# timeouts a 0: MCP/SSE y las tool calls pueden tardar más que el timeout por
+# defecto de Envoy (15s); sin esto el handshake falla de forma intermitente.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mcp-read
+  namespace: mcp-system
+spec:
+  parentRefs:
+    - name: mcp-gateway
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /mcp/read
+      backendRefs:
+        - name: k8s-mcp-read
+          port: 9001
+      filters:
+        # El backend MCP sirve en /mcp; el path externo identifica el servidor.
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /mcp
+      timeouts:
+        request: 0s
+        backendRequest: 0s

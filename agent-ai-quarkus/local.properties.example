@@ -1,0 +1,32 @@
+# Plantilla de configuración local con valores sensibles (NO se versiona el real).
+#
+# Uso:
+#   cp agent-ai-quarkus/local.properties.example agent-ai-quarkus/config/local.properties
+#   # descomenta y rellena lo que necesites
+#   cd agent-ai-quarkus && mvn quarkus:dev
+#
+# Se carga con `%dev.quarkus.config.locations=config/local.properties`
+# (ver application.properties); `config/` está en .gitignore.
+# En clúster/nube estos valores llegan por Secret / variables de entorno, no por aquí.
+
+# --- Gemini (el más importante para levantar el agente) ---
+# quarkus.langchain4j.ai.gemini.api-key=<tu-api-key>
+
+# --- PostgreSQL ---
+# Si defines el datasource aquí, Quarkus NO levanta el contenedor de Dev Services.
+# Si los dejas comentados, dev usa Dev Services (Docker) y olvida Neon.
+# quarkus.datasource.jdbc.url=jdbc:postgresql://<host>/conversational?sslmode=require&channelBinding=require
+# quarkus.datasource.username=<usuario>
+# quarkus.datasource.password=<password>
+
+# --- Cliente de servicio de Keycloak (poller del snapshot -> mcp-gateway) ---
+# app.keycloak.token-url=http://localhost:8090/realms/jconf/protocol/openid-connect/token
+# app.keycloak.client-id=agent-service
+# app.keycloak.client-secret=<secret>
+
+# --- Endpoints locales (por defecto ya apuntan al mcp-gateway) ---
+# quarkus.langchain4j.mcp.k8s-read.url=http://localhost:9091/mcp/read
+# quarkus.langchain4j.mcp.k8s-write.url=http://localhost:9091/mcp/write
+
+# --- Extra: distinguir en logs que estás en local ---
+# quarkus.application.name=agent-ai-quarkus-local

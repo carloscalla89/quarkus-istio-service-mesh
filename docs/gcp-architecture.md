@@ -2,9 +2,9 @@
 
 El mismo sistema del repo, desplegado en Google Cloud como **híbrido**:
 
-- **Cloud Run**: `agent-ui` (nginx + proxy) y `agent-ai-quarkus` (native, min=0).
-- **GKE Standard (zonal)**: `agent-bff` (capa pública), los MCP servers (ClusterIP),
-  Keycloak y los pods de demo.
+- **Cloud Run**: `k8s-ui` (nginx + proxy) y `agent-ai-quarkus` (native, min=0).
+- **GKE Standard (zonal)**: `mcp-gateway` (Application LB **interno**, GKE Gateway
+  API), los MCP servers (ClusterIP), Keycloak y los pods de demo.
 - **Neon**: `conversational` (memoria/caché/RAG) y `keycloak-db`.
 - **Secret Manager** y **Cloud Scheduler** como servicios de plataforma.
 
@@ -20,12 +20,12 @@ flowchart LR
 
     subgraph GCP["Google Cloud · proyecto"]
         subgraph CR["Cloud Run"]
-            UI["agent-ui<br/>nginx"]
+            UI["k8s-ui<br/>nginx"]
             Agent["agent-ai-quarkus<br/>native"]
         end
         subgraph GKE["GKE Standard"]
             KC["Keycloak<br/>realm jconf"]
-            BFF["agent-bff<br/>JWT + allowlist"]
+            GW["mcp-gateway<br/>interno · Gateway API"]
             MCP["k8s-mcp-read / write<br/>ClusterIP"]
             API["Kubernetes API"]
         end
@@ -40,9 +40,9 @@ flowchart LR
     UI -->|"/jconfperu"| Agent
     UI -->|"/realms"| KC
     Agent -->|"chat · embeddings"| Gemini
-    Agent -->|"JWT del usuario"| BFF
+    Agent -->|"JWT del usuario"| GW
     Agent -->|"JDBC TLS"| Neon
-    BFF -->|"/mcp read · write"| MCP
+    GW -->|"/mcp read · write"| MCP
     MCP -->|"ServiceAccount"| API
 
     classDef entry fill:#F4F5FA,stroke:#8A93B2,stroke-width:1.5px,color:#0B0F28
@@ -51,7 +51,7 @@ flowchart LR
     classDef auth fill:#DEF6F0,stroke:#2BB39B,stroke-width:2px,color:#0B0F28
     classDef data fill:#E4F1FB,stroke:#2F7FB5,stroke-width:1.5px,color:#0B0F28
     classDef llm fill:#EDE7FB,stroke:#7C5CD6,stroke-width:1.5px,stroke-dasharray:5 4,color:#0B0F28
-    classDef bff fill:#FDEBD3,stroke:#D97A0F,stroke-width:2px,color:#0B0F28
+    classDef edge fill:#FDEBD3,stroke:#D97A0F,stroke-width:2px,color:#0B0F28
     classDef cluster fill:#E9EDF7,stroke:#5A6890,stroke-width:1.5px,color:#0B0F28
 
     class Browser entry
@@ -59,7 +59,7 @@ flowchart LR
     class Agent core
     class KC auth
     class Gemini llm
-    class BFF bff
+    class GW edge
     class Neon data
     class MCP data
     class API cluster
@@ -75,19 +75,19 @@ flowchart LR
 
 ## Diagrama detallado
 
-Todos los componentes del despliegue: BFF, MCP separados, RBAC, Neon x2,
-Scheduler y Secret Manager.
+Todos los componentes del despliegue: mcp-gateway interno, MCP separados, RBAC,
+Neon x2, Scheduler y Secret Manager.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 240, "htmlLabels": true}}}%%
 flowchart TB
     Browser["Navegador"]
-    UI["agent-ui<br/>Cloud Run · nginx"]
+    UI["k8s-ui<br/>Cloud Run · nginx"]
     Agent["agent-ai-quarkus<br/>Cloud Run · native<br/>/query · /operate · /knowledge"]
     KC["Keycloak<br/>GKE · realm jconf<br/>+ Neon keycloak-db"]
     SM["Secret Manager"]
     Gemini["Google Gemini<br/>chat · embeddings"]
-    BFF["agent-bff<br/>GKE · JWT + allowlist"]
+    GW["mcp-gateway<br/>GKE · LB interno"]
     NeonC["Neon conversational<br/>memoria · caché · pgvector"]
     Sched["Cloud Scheduler<br/>cada 1 min"]
     Read["k8s-mcp-read<br/>ClusterIP · read_only"]
@@ -100,11 +100,11 @@ flowchart TB
     UI -->|"/realms"| KC
     Agent -->|"secretos"| SM
     Agent -->|"chat · embeddings"| Gemini
-    Agent -->|"JWT del usuario"| BFF
+    Agent -->|"JWT del usuario"| GW
     Agent -->|"JDBC TLS"| NeonC
     Agent -->|"endpoint snapshot · 1 min"| Sched
-    BFF -->|"/mcp/read · allowlist"| Read
-    BFF -->|"/mcp/write"| Write
+    GW -->|"/mcp/read"| Read
+    GW -->|"/mcp/write"| Write
     Read -->|"SA mcp-view"| API
     Write -->|"SA mcp-edit"| API
     API -->|"autoriza"| RBAC
@@ -115,7 +115,7 @@ flowchart TB
     classDef auth fill:#DEF6F0,stroke:#2BB39B,stroke-width:2px,color:#0B0F28
     classDef data fill:#E4F1FB,stroke:#2F7FB5,stroke-width:1.5px,color:#0B0F28
     classDef llm fill:#EDE7FB,stroke:#7C5CD6,stroke-width:1.5px,stroke-dasharray:5 4,color:#0B0F28
-    classDef bff fill:#FDEBD3,stroke:#D97A0F,stroke-width:2px,color:#0B0F28
+    classDef edge fill:#FDEBD3,stroke:#D97A0F,stroke-width:2px,color:#0B0F28
     classDef platform fill:#F4F5FA,stroke:#8A93B2,stroke-width:1.5px,stroke-dasharray:4 3,color:#0B0F28
     classDef cluster fill:#E9EDF7,stroke:#5A6890,stroke-width:1.5px,color:#0B0F28
 
@@ -124,7 +124,7 @@ flowchart TB
     class Agent core
     class KC auth
     class Gemini llm
-    class BFF bff
+    class GW edge
     class NeonC data
     class Read,Write data
     class SM,Sched platform
@@ -141,8 +141,10 @@ flowchart TB
 2. El usuario hace login (password grant) contra Keycloak vía el proxy.
 3. La SPA llama `/query` con su JWT; el agente (Cloud Run) lo valida con el JWKS
    público de Keycloak y compone `memoryId = usuario:conversación`.
-4. El agente llama al **BFF** (`/mcp/read`) con el JWT del usuario; el BFF lo
-   valida, comprueba la **allowlist** de tools y proxya al MCP interno.
+4. El agente llama al **mcp-gateway** (`/mcp/read`) con el JWT del usuario, a
+   través de la IP interna del LB regional (Cloud Run sale por Direct VPC egress).
+   El gateway enruta a `k8s-mcp-read`; el pod MCP no tiene IP pública ni auth
+   propia.
 5. El MCP ejecuta con su ServiceAccount (`cluster_auth_mode=kubeconfig`). El API
    server aplica RBAC. El server MCP **no** activa `require_oauth`: esa
    combinación con `kubeconfig` está prohibida por el propio server (exigiría
@@ -156,19 +158,24 @@ flowchart TB
 | Capa | Mecanismo |
 |---|---|
 | 0 | Guardrails de entrada (422) |
-| 1 | Keycloak JWT → `@RolesAllowed` y BFF path policy |
-| 2 | BFF allowlist (validación JWT en el borde) |
+| 1 | Keycloak JWT → `@RolesAllowed` en el agente |
+| 2 | `mcp-gateway` interno (LB regional sin IP pública: solo alcanzable desde la VPC) |
 | 3 | `@McpToolBox` (read/write separados) |
 | 4 | RBAC de GKE (SA `mcp-view` / `mcp-edit`) |
 | 5 | (passthrough opcional) identidad de usuario en el API server |
+
+> En GCP **no** hay validación JWT en el borde ni allowlist por tool: eso vivía en
+> el `agent-bff`, que se retiró. La separación efectiva queda en el agente
+> (`@McpToolBox`), en `read_only`/`disabled_tools` de cada MCP y en el RBAC.
 
 ## Diferencias con kind
 
 | Tema | kind | GCP |
 |---|---|---|
 | Agente | Deployment en el cluster | Cloud Run native (min=0) |
-| BFF | no (agente→MCP directo) | sí (capa pública única) |
-| MCP | Sin auth (interno) | Sin auth en el pod (solo ClusterIP, detrás del BFF) |
+| MCP gateway | `mcp-gateway` (Istio): JWT + roles por path | `mcp-gateway` (GKE Gateway API, LB interno): sin JWT en el borde |
+| 401/403 del borde | Envoy (`EnvoyFilter`): JSON con forma de `ErrorResponseDto` y mensaje genérico | App (`@RolesAllowed` + mappers): `ErrorResponseDto` |
+| MCP | Sin auth en el pod; solo el gateway llega (NetworkPolicy) | Sin auth en el pod; solo desde la VPC (LB interno) |
 | Keycloak | PVC local | Deployment + Neon `keycloak-db` |
 | Front | Pod nginx + Gateway | Cloud Run nginx + proxy same-origin |
 | Snapshot | `@Scheduled` en el pod | Scheduler → endpoint interno |

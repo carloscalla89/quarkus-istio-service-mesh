@@ -1,0 +1,13 @@
+# AuthN en el POD destino de escritura (ver requestauthentication-mcp-read.yaml).
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata:
+  name: mcp-write-jwt
+  namespace: mcp-system
+spec:
+  selector:
+    matchLabels:
+      app: k8s-mcp-write
+  jwtRules:
+    - issuer: http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf
+      jwksUri: http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf/protocol/openid-connect/certs

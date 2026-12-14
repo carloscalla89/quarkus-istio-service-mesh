@@ -4,7 +4,6 @@ import com.jconfperu.agentaiquarkus.application.KnowledgeUseCase;
 import com.jconfperu.agentaiquarkus.domain.dto.AgentKnowledgeRequestDto;
 import com.jconfperu.agentaiquarkus.domain.dto.AgentResponseDto;
 import com.jconfperu.agentaiquarkus.domain.dto.GenericResponseDto;
-import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
@@ -23,7 +22,6 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 @Path("/knowledge")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
-@RolesAllowed({"developer", "operator", "sre"})
 public class AgentKnowledgeResource {
 
     private final KnowledgeUseCase knowledgeUseCase;
@@ -43,7 +41,7 @@ public class AgentKnowledgeResource {
     @Operation(
             summary = "Consulta la base de conocimiento de Kubernetes",
             description = "Responde preguntas sobre fundamentos de Kubernetes usando RAG sobre los "
-                    + "documentos indexados. Roles: developer, operator, sre.")
+                    + "documentos indexados. Roles: developer, operator, sre (los exige la malla, no la app).")
     @APIResponse(responseCode = "200", description = "Respuesta generada por el agente de conocimiento")
     @APIResponse(responseCode = "400", description = "traceparent ausente/inválido o cuerpo inválido")
     @APIResponse(responseCode = "401", description = "Token ausente o inválido")

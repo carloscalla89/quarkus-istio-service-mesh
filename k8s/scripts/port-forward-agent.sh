@@ -9,7 +9,7 @@
 set -euo pipefail
 
 KCTX="${KCTX:-kind-k8s-demos-cluster}"
-NAMESPACE="${NAMESPACE:-mcp-system}"
+NAMESPACE="${NAMESPACE:-experience-interface}"
 SERVICE="${SERVICE:-agent-ai-quarkus}"
 LOCAL_PORT="${AGENT_PORT:-8080}"
 REMOTE_PORT="${REMOTE_PORT:-8080}"

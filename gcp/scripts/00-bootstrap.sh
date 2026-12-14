@@ -25,8 +25,12 @@ gcloud container clusters describe jconf-demo --zone="$ZONE" >/dev/null 2>&1 \
        --enable-autoscaling --min-nodes 1 --max-nodes 4 \
        --release-channel regular
 
-gcloud compute addresses describe bff-ip --region="$REGION" >/dev/null 2>&1 \
-  || gcloud compute addresses create bff-ip --region="$REGION"
+# Gateway API en GKE (CRDs + controlador) para el mcp-gateway interno (gke-l7-rilb).
+gcloud container clusters update jconf-demo --zone="$ZONE" --gateway-api=standard >/dev/null
+
+gcloud compute addresses describe mcp-gw-ip --region="$REGION" >/dev/null 2>&1 \
+  || gcloud compute addresses create mcp-gw-ip --region="$REGION" \
+       --subnet=default --purpose=SHARED_LOADBALANCER_VIP
 gcloud compute addresses describe keycloak-ip --region="$REGION" >/dev/null 2>&1 \
   || gcloud compute addresses create keycloak-ip --region="$REGION"
 
@@ -38,5 +42,5 @@ gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:${COMPUTE_SA}" \
   --role="roles/secretmanager.secretAccessor" --condition=None >/dev/null
 
-echo "BFF_IP=$(gcloud compute addresses describe bff-ip --region="$REGION" --format='value(address)')"
+echo "MCP_GW_IP=$(gcloud compute addresses describe mcp-gw-ip --region="$REGION" --format='value(address)')"
 echo "KEYCLOAK_IP=$(gcloud compute addresses describe keycloak-ip --region="$REGION" --format='value(address)')"

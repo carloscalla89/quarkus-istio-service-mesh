@@ -1,0 +1,14 @@
+# mTLS explícito hacia k8s-mcp-write (ver destinationrule-mcp-read.yaml).
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: mcp-write-mtls
+  namespace: mcp-system
+spec:
+  host: k8s-mcp-write.mcp-system.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+    connectionPool:
+      http:
+        maxRequestsPerConnection: 0

@@ -1,50 +1,107 @@
 # scripts — port-forward del demo
 
 Scripts para exponer en local los servicios del clúster (kind `k8s-demos-cluster`)
-sin depender de Ingress. Pensados para probar con Postman.
+sin depender de Ingress. Son solo `.sh` (Git Bash o WSL en Windows).
 
 | Script | Destino | Puerto local → remoto |
 |---|---|---|
-| `port-forward-gateway.sh` / `.ps1` | `svc/agent-gateway-istio` (ns `front-apps`) | **9090** → 80 |
-| `port-forward-agent.sh` / `.ps1` | `svc/agent-ai-quarkus` (ns `mcp-system`) | **8080** → 8080 |
-| `port-forward-keycloak.sh` / `.ps1` | `svc/keycloak` (ns `keycloak`) | **8090** → 8080 |
-| `port-forward-all.sh` / `.ps1` | gateway + agente + Keycloak | — |
+| `port-forward-gateway.sh` | `svc/front-gateway-istio` (ns `front-apps`) | **9090** → 80 |
+| `port-forward-mcp-gateway.sh` | `svc/mcp-gateway-istio` (ns `mcp-system`) | **9091** → 8080 |
+| `port-forward-keycloak.sh` | `svc/keycloak` (ns `keycloak`) | **8090** → 8080 |
+| `port-forward-agent.sh` | `svc/agent-ai-quarkus` (ns `experience-interface`) | **8080** → 8080 |
+| `enable-mesh-mcp.sh` | etiqueta e inyecta sidecars en `mcp-system` y `experience-interface` (`2/2`); `--revert` vuelve a `1/1` | — |
 
-## Uso
+> **Importante (PoC de authN en la malla)**: el `agent-ai-quarkus` valida el JWT en
+> su **sidecar** de Istio. `kubectl port-forward` conecta por **loopback dentro del
+> pod** y el sidecar no intercepta loopback, así que por `:8080` la petición llega
+> sin `x-jwt-payload` y la app responde **401**. Para usar el agente desplegado, el
+> camino es el **gateway (`:9090`)**. El `:8080` queda solo para depurar sin malla.
+>
+> El port-forward a los MCP (`k8s-mcp-read`/`k8s-mcp-write`) **ya no existe**: la
+> NetworkPolicy solo permite la entrada desde los pods del `mcp-gateway`; el único
+> camino es `:9091` (y exige `Authorization: Bearer <token>`).
 
-### Linux / macOS / Git Bash
+## Qué levantar según lo que quieras probar
+
+### 1) Agente en local (`mvn quarkus:dev`)
+
+El agente corre en tu máquina (`:8080`), pero las dependencias viven en el clúster:
+Keycloak (JWKS/tokens) y el `mcp-gateway` (las tools MCP). **No** levantes el
+agente desplegado para esto.
+
+```bash
+# terminal 1 — dependencias en el clúster
+cd k8s/scripts
+./port-forward-keycloak.sh      # 8090: JWKS + tokens
+./port-forward-mcp-gateway.sh   # 9091: tools MCP (/mcp/read y /mcp/write)
+
+# terminal 2 — el agente en local
+cd agent-ai-quarkus
+# una sola vez: plantilla de secretos locales (el archivo real está en .gitignore)
+mkdir -p config && cp local.properties.example config/local.properties
+# edita config/local.properties:
+#   - quarkus.langchain4j.ai.gemini.api-key=...
+#   - app.keycloak.client-secret=...   (solo si quieres que el poller se autentique)
+mvn quarkus:dev
+```
+
+Si prefieres no crear el archivo, las mismas claves funcionan como variables de
+entorno (`GEMINI_API_KEY`, `KEYCLOAK_CLIENT_SECRET`, ...): el `.properties` solo
+traduce `${VAR}`.
+
+Notas del perfil `dev`:
+- **PostgreSQL**: Dev Services levanta un contenedor (necesita Docker). El RAG
+  necesita pgvector; si la imagen por defecto del Dev Service no lo trae, añade
+  `-Dquarkus.datasource.devservices.image-name=pgvector/pgvector:pg16`.
+- **JWT**: en dev la app **no valida** (PoC: la authN vive en la malla);
+  `app.security.require-mesh-identity=false`, así que la identidad cae a
+  `anonymous` y la memoria se guarda como `anonymous:<conversationId>`.
+- **URL**: `http://localhost:8080/jconfperu/api/v1/agent-ai-quarkus/...` con
+  `traceparent` obligatorio (sin él → `400`). Puedes usar Postman apuntando
+  `baseUrl` a `http://localhost:8080/...`.
+
+### 2) Agente ya desplegado en kind
+
+Necesitas el gateway (entrada con malla) y Keycloak para obtener tokens.
 
 ```bash
 cd k8s/scripts
-chmod +x *.sh
-
-./port-forward-agent.sh       # agente en http://localhost:8080
-./port-forward-keycloak.sh    # Keycloak en http://localhost:8090
-./port-forward-all.sh         # ambos en la misma terminal (Ctrl+C detiene los dos)
+./port-forward-gateway.sh       # 9090: /jconfperu + /realms
+./port-forward-keycloak.sh      # 8090: tokens para Postman/curl
+# opcional: ./port-forward-mcp-gateway.sh   # 9091: probar /mcp/read y /mcp/write directo
 ```
 
-### Windows (PowerShell)
+- **URL del agente**: `http://localhost:9090/jconfperu/api/v1/agent-ai-quarkus`
+- **Postman**: colección `agent-ai-quarkus/postman/agent-direct.*` (su entorno ya
+  apunta a `:9090`).
+- **No uses `:8080`** para esto: sin `x-jwt-payload` responde `401`.
+- Los `401/403` de autenticación los devuelve el sidecar (`text/plain`,
+  `RBAC: access denied`), no el `ErrorResponseDto` de la app.
 
-```powershell
-cd k8s\scripts
-.\port-forward-agent.ps1
-.\port-forward-keycloak.ps1
-.\port-forward-all.ps1        # abre dos ventanas, una por servicio
+### 3) Aplicación front (UI)
+
+La SPA, `/jconfperu` y `/realms` salen por el **mismo** gateway, así que basta un
+port-forward:
+
+```bash
+cd k8s/scripts
+./port-forward-gateway.sh       # 9090
 ```
+
+- Abre **http://localhost:9090/** y entra con `operator` / `jconf2026`
+  (también `developer` y `sre`).
+- No hace falta `:8090`: el navegador obtiene el token por `/realms` a través del
+  `:9090`.
 
 ## Puertos configurables
 
-Si el puerto por defecto está ocupado (en algunos equipos Docker Desktop usa el
-8080 del host), cambia solo el puerto **local**:
+Si el puerto por defecto está ocupado, cambia solo el puerto **local**:
 
 ```bash
-AGENT_PORT=18080 ./port-forward-agent.sh      # bash
-KC_PORT=9090     ./port-forward-keycloak.sh
-```
-
-```powershell
-.\port-forward-agent.ps1 -LocalPort 18080     # PowerShell
-.\port-forward-keycloak.ps1 -LocalPort 9090
+AGENT_PORT=18080     ./port-forward-agent.sh
+KC_PORT=9091         ./port-forward-keycloak.sh   # ojo con choques
+MCP_GW_PORT=19091    ./port-forward-mcp-gateway.sh
+GATEWAY_PORT=19090   ./port-forward-gateway.sh
 ```
 
 ## Variables de entorno (bash)
@@ -52,14 +109,18 @@ KC_PORT=9090     ./port-forward-keycloak.sh
 | Variable | Por defecto | Uso |
 |---|---|---|
 | `KCTX` | `kind-k8s-demos-cluster` | contexto de kubectl |
-| `NAMESPACE` | `mcp-system` | namespace del agente |
+| `NAMESPACE` | `experience-interface` | namespace del agente (el de mcp-gateway es fijo) |
 | `AGENT_PORT` | `8080` | puerto local del agente |
 | `KC_NAMESPACE` | `keycloak` | namespace de Keycloak |
 | `KC_PORT` | `8090` | puerto local de Keycloak |
+| `MCP_GW_PORT` | `9091` | puerto local del mcp-gateway |
+| `GATEWAY_PORT` | `9090` | puerto local del gateway de la UI |
 
 ## URLs resultantes
 
-- **UI (vía Gateway):** `http://localhost:9090/`
-- Agente (directo): `http://localhost:8080/jconfperu/api/v1/agent-ai-quarkus/query` (y `/operate`)
+- **UI (Gateway):** `http://localhost:9090/`
+- Agente (Gateway, con malla): `http://localhost:9090/jconfperu/api/v1/agent-ai-quarkus/...`
+- Agente (directo, sin malla): `http://localhost:8080/jconfperu/api/v1/agent-ai-quarkus/...` → `401` con la malla activa (solo para depurar)
 - Keycloak (directo): `http://localhost:8090/realms/jconf/protocol/openid-connect/token`
+- MCP (vía `mcp-gateway`): `http://localhost:9091/mcp/read` y `/mcp/write` (requieren `Authorization: Bearer <token>`)
 - También a través del Gateway: `http://localhost:9090/jconfperu/...` y `http://localhost:9090/realms/jconf`

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Despliega el plano de datos en GKE (MCP, BFF, Keycloak, demo).
+# Despliega el plano de datos en GKE (MCP, mcp-gateway interno, Keycloak, demo).
 set -euo pipefail
 
 # Independiente del directorio desde donde se invoque: siempre opera en la raíz.
@@ -15,7 +15,7 @@ IMAGE_PREFIX="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR}"
 
 gcloud container clusters get-credentials jconf-demo --zone "$ZONE" --project "$PROJECT_ID"
 
-BFF_IP=$(gcloud compute addresses describe bff-ip --region "$REGION" --project "$PROJECT_ID" --format='value(address)')
+MCP_GW_IP=$(gcloud compute addresses describe mcp-gw-ip --region "$REGION" --project "$PROJECT_ID" --format='value(address)')
 KC_IP=$(gcloud compute addresses describe keycloak-ip --region "$REGION" --project "$PROJECT_ID" --format='value(address)')
 
 kubectl create namespace mcp-system --dry-run=client -o yaml | kubectl apply -f -
@@ -54,14 +54,14 @@ kubectl apply -f gcp/gke/keycloak/deployment.yaml
 kubectl -n keycloak rollout restart deploy/keycloak >/dev/null 2>&1 || true
 sed "s#__KEYCLOAK_IP__#${KC_IP}#" gcp/gke/keycloak/service.yaml | kubectl apply -f -
 
-# BFF (capa pública).
-sed "s#__AR_IMAGE_BFF__#${IMAGE_PREFIX}/agent-bff:${TAG}#" gcp/gke/agent-bff/deployment.yaml | kubectl apply -f -
-sed "s#__BFF_IP__#${BFF_IP}#" gcp/gke/agent-bff/service.yaml | kubectl apply -f -
+# MCP gateway interno (Application LB regional): única entrada a los MCP.
+sed "s#__MCP_GW_IP__#${MCP_GW_IP}#" gcp/gke/mcp-gateway/gateway.yaml | kubectl apply -f -
+kubectl apply -f gcp/gke/mcp-gateway/httproute-mcp-read.yaml -f gcp/gke/mcp-gateway/httproute-mcp-write.yaml
+kubectl apply -f gcp/gke/mcp-gateway/healthcheck-mcp-read.yaml -f gcp/gke/mcp-gateway/healthcheck-mcp-write.yaml
 
 kubectl -n mcp-system rollout status deploy/k8s-mcp-read --timeout=300s
 kubectl -n mcp-system rollout status deploy/k8s-mcp-write --timeout=300s
-kubectl -n mcp-system rollout status deploy/agent-bff --timeout=300s
 kubectl -n keycloak rollout status deploy/keycloak --timeout=600s
 
-echo "BFF_IP=$BFF_IP"
+echo "MCP_GW_IP=$MCP_GW_IP"
 echo "KEYCLOAK_IP=$KC_IP"

@@ -12,12 +12,13 @@ dist/
 # Maven wrapper logs
 .mvn/wrapper/maven-wrapper.jar
 
-# Diagramas: se versionan tanto la fuente .mmd como los PNG generados.
-
-# Secretos reales: nunca versionar
-k8s/agent/secret-gemini.yaml
-*secret*.yaml
-!k8s/agent/secret-gemini.yaml.example
-
 # Node
 node_modules/
+
+# Secretos reales: nunca versionar (las plantillas viven como *.yaml.example)
+*secret*.yaml
+!k8s/**/*secret*.yaml.example
+
+# Configuración local con valores sensibles de desarrollo (opción C).
+# Plantilla versionada: agent-ai-quarkus/local.properties.example
+agent-ai-quarkus/config/

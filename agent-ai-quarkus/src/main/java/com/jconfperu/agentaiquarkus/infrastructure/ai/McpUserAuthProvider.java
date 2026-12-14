@@ -7,8 +7,9 @@ import jakarta.enterprise.context.ContextNotActiveException;
 import jakarta.inject.Inject;
 
 /**
- * Propaga el JWT del usuario en curso como {@code Authorization} hacia el BFF/MCP.
- * Si no hay request (poller programado), usa un service token (client_credentials).
+ * Propaga el JWT del usuario en curso como {@code Authorization} hacia el
+ * mcp-gateway. Si no hay request (poller programado), usa un service token
+ * (client_credentials).
  */
 @ApplicationScoped
 public class McpUserAuthProvider implements McpClientAuthProvider {

@@ -1,0 +1,15 @@
+# Access log del sidecar del agente: es la evidencia de que el 401/403 lo produce
+# la malla y no la aplicacion (la peticion rechazada nunca aparece en los logs de
+# agent-ai-quarkus).
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: agent-access-log
+  namespace: experience-interface
+spec:
+  selector:
+    matchLabels:
+      app: agent-ai-quarkus
+  accessLogging:
+    - providers:
+        - name: envoy

@@ -17,10 +17,9 @@ desde el control plane, así que usa el **issuer público** (IP del LB de Keyclo
 kubectl -n keycloak set env deploy/keycloak KC_HOSTNAME="http://$KEYCLOAK_IP"
 kubectl -n keycloak rollout status deploy/keycloak
 
-# 2) Actualiza el issuer esperado por el agente (Cloud Run) y el BFF.
+# 2) Actualiza el issuer esperado por el agente (Cloud Run).
 gcloud run services update agent-ai-quarkus --region us-central1 \
   --update-env-vars JWT_ISSUER="http://$KEYCLOAK_IP/realms/jconf"
-kubectl -n mcp-system set env deploy/agent-bff JWT_ISSUER="http://$KEYCLOAK_IP/realms/jconf"
 
 # 3) OIDC en el cluster.
 gcloud container clusters update jconf-demo \
@@ -34,7 +33,7 @@ gcloud container clusters update jconf-demo \
 
 > El issuer es **http** porque la demo usa IP (sin dominio/TLS). En producción
 > sería `https://keycloak.<dominio>` y el cluster debe poder alcanzarlo.
-> El BFF sigue pidiendo el JWKS al Service interno (puerto 80); el `iss` del
+> El agente pide el JWKS al Service interno (puerto 80); el `iss` del
 > token es el público.
 
 ## 2. Aplicar la config de los MCP

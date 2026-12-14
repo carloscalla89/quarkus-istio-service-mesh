@@ -35,5 +35,5 @@ bash gcp/scripts/05-smoke.sh
 
 echo
 echo "Despliegue terminado."
-echo "UI:     $(gcloud run services describe agent-ui --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')"
+echo "UI:     $(gcloud run services describe k8s-ui --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')"
 echo "Agente: $(gcloud run services describe agent-ai-quarkus --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')"

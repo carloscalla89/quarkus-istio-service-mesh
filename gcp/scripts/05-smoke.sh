@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
-# Smoke E2E contra Cloud Run / GKE: UI, Keycloak, BFF, agente (query MISS->HIT),
-# RAG y RBAC. Ojo: Cloud Run/GFE inyecta su propio header `traceparent`, así que
-# el caso "sin traceparent -> 400" solo se puede verificar contra kind/GKE directo.
+# Smoke E2E contra Cloud Run / GKE: UI, Keycloak, MCP gateway (interno), agente
+# (query MISS->HIT), RAG y RBAC. Ojo: Cloud Run/GFE inyecta su propio header
+# `traceparent`, así que el caso "sin traceparent -> 400" solo se puede verificar
+# contra kind/GKE directo.
 set -euo pipefail
 REGION="${REGION:-us-central1}"
 PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
 ROOT_PATH="/jconfperu/api/v1/agent-ai-quarkus"
 PY="$(command -v python || command -v python3)"  # Windows usa python; Linux python3
-UI_URL=$(gcloud run services describe agent-ui --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')
+UI_URL=$(gcloud run services describe k8s-ui --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')
 AGENT_URL=$(gcloud run services describe agent-ai-quarkus --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')
 KC_IP=$(gcloud compute addresses describe keycloak-ip --region "$REGION" --project "$PROJECT_ID" --format='value(address)')
-BFF_IP=$(gcloud compute addresses describe bff-ip --region "$REGION" --project "$PROJECT_ID" --format='value(address)')
+MCP_GW_IP=$(gcloud compute addresses describe mcp-gw-ip --region "$REGION" --project "$PROJECT_ID" --format='value(address)')
 KC="http://${KC_IP}"
 
 echo "UI:        $UI_URL"
 echo "Agente:    $AGENT_URL"
 echo "Keycloak:  $KC"
-echo "BFF:       http://$BFF_IP"
+echo "MCP gw:    http://$MCP_GW_IP (interno)"
 
 token() {
   curl -s -X POST "$KC/realms/jconf/protocol/openid-connect/token" \
@@ -27,7 +28,7 @@ token() {
 
 echo "UI /            -> $(curl -s -o /dev/null -w '%{http_code}' "$UI_URL/") (200 esperado)"
 echo "Keycloak realm  -> $(curl -s -o /dev/null -w '%{http_code}' "$KC/realms/jconf") (200 esperado)"
-echo "BFF sin JWT     -> $(curl -s -o /dev/null -w '%{http_code}' -X POST "http://$BFF_IP/mcp/read" -H 'Content-Type: application/json' -d '{}') (401 esperado)"
+echo "MCP gw (fuera de la VPC) -> $(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://$MCP_GW_IP/mcp/read") (000 esperado: es interno)"
 echo "Agente sin JWT  -> $(curl -s -o /dev/null -w '%{http_code}' -X POST "$AGENT_URL$ROOT_PATH/query" -H 'Content-Type: application/json' -d '{"message":"x"}') (401 esperado)"
 
 OP=$(token operator)

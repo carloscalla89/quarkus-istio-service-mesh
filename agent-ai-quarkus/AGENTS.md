@@ -17,7 +17,10 @@ persistente, RAG y guardrails.
   `gemini-embedding-001` (768 dims) en **pgvector**.
 - **Guardrails**: entrada (`RequestGuard`: prompt injection, tamaño, intención
   destructiva → `422`) y salida (`SecretRedactionGuardrail`).
-- **Seguridad SmallRye JWT** (Keycloak, realm `jconf`) y **trazabilidad W3C**.
+- **Seguridad delegada a la malla** (PoC kind): el JWT lo valida el sidecar de
+  Istio (`RequestAuthentication` + `outputPayloadToHeader: x-jwt-payload`) y los
+  roles los exige su `AuthorizationPolicy`; la app solo decodifica la identidad.
+  SmallRye JWT queda deshabilitado. **Trazabilidad W3C** propia.
 
 ## Estructura
 
@@ -32,6 +35,7 @@ persistente, RAG y guardrails.
 | `infrastructure/ai` | `ReadAgent`, `WriteAgent`, `KnowledgeAgent`, `PostgresChatMemoryProvider`, `guardrail/SecretRedactionGuardrail` |
 | `infrastructure/output/persistence` | entity + repositorio + `PanacheChatMemoryStore` |
 | `infrastructure/filter` | `Traceparent`, `TraceMdcKeys`, `RequestResponseLoggingFilter` |
+| `infrastructure/security` | `MeshIdentityParser` (decodifica `x-jwt-payload`; la firma la valida el sidecar) |
 | `infrastructure/exception` | mappers 400/401/403/422/500 |
 | `src/main/resources/documents` | 8 documentos de fundamentos de Kubernetes (corpus RAG) |
 | `src/main/resources/db/migration` | Flyway `V1__chat_memory.sql` |
@@ -55,15 +59,19 @@ Todos requieren `traceparent`: sin él → `400`. Los guardrails de entrada → 
 | `GEMINI_API_KEY` | `replace-me` | API key de Gemini (chat + embeddings) |
 | `GEMINI_MODEL_ID` | `gemini-3.8-flash` | Modelo de chat |
 | `GEMINI_EMBEDDING_MODEL_ID` | `gemini-embedding-001` | Modelo de embeddings (768 dims) |
-| `MCP_READ_URL` | `http://localhost:9001/mcp` | MCP server de lectura |
-| `MCP_WRITE_URL` | `http://localhost:9002/mcp` | MCP server de escritura |
-| `JWT_PUBLIC_KEY_LOCATION` | JWKS interno de Keycloak | Validación de firma |
-| `JWT_ISSUER` | URL interna del realm `jconf` | Issuer esperado |
+| `MCP_READ_URL` | `http://localhost:9001/mcp` | MCP de lectura (en clúster: `http://mcp-gateway-istio.mcp-system.svc.cluster.local:8080/mcp/read`) |
+| `MCP_WRITE_URL` | `http://localhost:9002/mcp` | MCP de escritura (en clúster: `…:8080/mcp/write`) |
+| `KEYCLOAK_TOKEN_URL` | vacío | endpoint de token para `client_credentials` (poller) |
+| `KEYCLOAK_CLIENT_ID` | vacío | cliente confidencial (`agent-service`) |
+| `KEYCLOAK_CLIENT_SECRET` | vacío | secret del cliente (k8s Secret `keycloak-service-client`) |
+| `JWT_PUBLIC_KEY_LOCATION` | JWKS interno de Keycloak | inerte mientras la app no valide (la usa el sidecar) |
+| `JWT_ISSUER` | URL interna del realm `jconf` | inerte mientras la app no valide (la usa el sidecar) |
+| `app.security.require-mesh-identity` | `true` (dev: `false`) | exige `x-jwt-payload` en rutas de negocio → 401 |
 | `DB_URL` / `DB_USER` / `DB_PASSWORD` | — (obligatorias en prod) | Neon PostgreSQL |
 | `app.chat-memory.window-size` | `10` | mensajes por conversación |
 | `app.response-cache.ttl-seconds` | `60` | TTL del cache de respuestas |
 | `app.snapshot.refresh-interval` | `15s` | refresco del snapshot (MCP → BD) |
-| `app.snapshot.namespaces` | `apps,mcp-system,front-apps,keycloak,default` | namespaces incluidos |
+| `app.snapshot.namespaces` | `apps,mcp-system,front-apps,experience-interface,keycloak,default` | namespaces incluidos |
 
 > Los clientes MCP fijan `protocol-version=2025-11-25` (`kubernetes-mcp-server`
 > no soporta `2026-07-28`).
@@ -108,15 +116,26 @@ Todos requieren `traceparent`: sin él → `400`. Los guardrails de entrada → 
 ## Compilar y ejecutar
 
 ```bash
+# Secretos locales (opcion C): copia la plantilla y rellena lo que necesites.
+# config/local.properties esta en .gitignore y se carga con quarkus.config.locations.
+mkdir -p config && cp local.properties.example config/local.properties
+
 mvn package -DskipTests            # empaqueta el fat-jar (quarkus-app/)
 mvn quarkus:dev                    # perfil dev (Dev Services levanta PostgreSQL con pgvector)
 ```
 
+> Nunca pongas valores reales en `application.properties`: usa `${VAR}` y deja el
+> valor en `config/local.properties` (dev) o en variables de entorno / Secrets
+> (clúster y nube).
+
 ## Validación manual
 
 No hay tests automáticos. Se valida con la colección Postman en `postman/`
-(entorno `agent-ai-quarkus-jconfperu-env`) y con la UI (`agent-ui`): memoria
+(entorno `agent-ai-quarkus-jconfperu-env`) y con la UI (`k8s-ui`): memoria
 (turnos con el mismo `conversationId`), RAG (`/knowledge`) y guardrails (422).
+
+- `postman/agent-direct.*` → **nivel 1**: agente directo por `:8080` (sin UI).
+- `postman/agent-ai-quarkus.*` → colección completa de la demo.
 
 > Desviación respecto al patrón del equipo: no se usa el SDK OpenTelemetry; la
 > trazabilidad es nativa sobre `traceparent` (MDC + logs).

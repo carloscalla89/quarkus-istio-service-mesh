@@ -1,0 +1,19 @@
+# mTLS explícito hacia k8s-mcp-read. El auto-mTLS de Istio ya lo haría al ver el
+# PeerAuthentication STRICT, pero dejarlo escrito hace visible la intención y
+# evita sorpresas si alguien cambia el modo.
+# http1KeepAlive + maxRequestsPerConnection=0: las sesiones MCP/SSE no toleran
+# que Envoy recorte y recree la conexión a mitad de stream.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: mcp-read-mtls
+  namespace: mcp-system
+spec:
+  host: k8s-mcp-read.mcp-system.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+    connectionPool:
+      http:
+        # 0 = sin límite de requests por conexión: no recortar streams SSE de MCP.
+        maxRequestsPerConnection: 0

@@ -1,0 +1,53 @@
+# Errores 401/403 del sidecar del agente en formato ErrorResponseDto (JSON).
+# En dominio de autenticacion la app no responde (SmallRye JWT deshabilitado):
+# el 401 de jwt_authn y el 403 del RBAC los genera Envoy como texto plano. Aqui
+# se reformatean a un cuerpo JSON con la misma forma que el DTO de la app y un
+# mensaje generico, para no filtrar al llamador que politica concreta lo nego
+# (el detalle real queda en el access log: response_code_details).
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: agent-json-errors
+  namespace: experience-interface
+spec:
+  workloadSelector:
+    labels:
+      app: agent-ai-quarkus
+  configPatches:
+    - applyTo: NETWORK_FILTER
+      match:
+        context: SIDECAR_INBOUND
+        listener:
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+      patch:
+        operation: MERGE
+        value:
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+            local_reply_config:
+              mappers:
+                # jwt_authn: token ausente, invalido o expirado.
+                # text_format (no json_format) para que "errors":[] sea un array real.
+                - filter:
+                    status_code_filter:
+                      comparison:
+                        op: EQ
+                        value:
+                          default_value: 401
+                          runtime_key: mesh-401
+                  body_format_override:
+                    content_type: "application/json"
+                    text_format: '{"timestamp":"%START_TIME%","status":401,"error":"Unauthorized","message":"Authentication is required to access this resource","path":"%REQ(:PATH)%","errors":[]}'
+                # RBAC: token valido pero sin el rol que exige el path.
+                - filter:
+                    status_code_filter:
+                      comparison:
+                        op: EQ
+                        value:
+                          default_value: 403
+                          runtime_key: mesh-403
+                  body_format_override:
+                    content_type: "application/json"
+                    text_format: '{"timestamp":"%START_TIME%","status":403,"error":"Forbidden","message":"You do not have permission to access this resource","path":"%REQ(:PATH)%","errors":[]}'

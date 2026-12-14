@@ -1,0 +1,15 @@
+# AuthN en el POD destino: el sidecar de k8s-mcp-read valida firma e issuer del
+# JWT, además de la validación que ya hace el gateway (defensa en profundidad).
+# El gateway reenvía el header Authorization (forwardOriginalToken: true).
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata:
+  name: mcp-read-jwt
+  namespace: mcp-system
+spec:
+  selector:
+    matchLabels:
+      app: k8s-mcp-read
+  jwtRules:
+    - issuer: http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf
+      jwksUri: http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf/protocol/openid-connect/certs

@@ -1,0 +1,13 @@
+# DENY ALL por defecto en mcp-system: ninguna entrada hacia MCP servers ni hacia
+# el mcp-gateway, salvo lo permitido por las políticas explícitas del namespace.
+# Las NetworkPolicy son aditivas: esta deniega y las "allow-*" abren solo lo
+# necesario (gateway -> MCP y agente -> gateway).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: mcp-system
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

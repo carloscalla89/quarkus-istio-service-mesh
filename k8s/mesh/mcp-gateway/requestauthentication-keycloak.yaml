@@ -1,0 +1,18 @@
+# AuthN del plano de datos MCP: Envoy valida el JWT del realm jconf.
+# El issuer es el KC_HOSTNAME interno de Keycloak (por eso el mismo token sirve
+# dentro del clúster y por port-forward). forwardOriginalToken deja el header
+# intacto hacia los MCP (hoy no lo usan: autentican a la API con su SA).
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata:
+  name: keycloak-jwt
+  namespace: mcp-system
+spec:
+  targetRefs:
+    - kind: Gateway
+      group: gateway.networking.k8s.io
+      name: mcp-gateway
+  jwtRules:
+    - issuer: http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf
+      jwksUri: http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf/protocol/openid-connect/certs
+      forwardOriginalToken: true

@@ -1,0 +1,19 @@
+# AuthN en el POD del agente: el sidecar valida firma e issuer del JWT.
+# outputPayloadToHeader copia el payload ya verificado a x-jwt-payload: la app lo
+# decodifica y obtiene la identidad sin validar nada (PoC "authN en la malla").
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata:
+  name: agent-jwt
+  namespace: experience-interface
+spec:
+  selector:
+    matchLabels:
+      app: agent-ai-quarkus
+  jwtRules:
+    - issuer: http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf
+      jwksUri: http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf/protocol/openid-connect/certs
+      # La app sigue reenviando el Bearer al mcp-gateway (que tambien lo valida).
+      forwardOriginalToken: true
+      # Identidad ya verificada para el microservicio (sin SmallRye JWT).
+      outputPayloadToHeader: x-jwt-payload

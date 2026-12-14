@@ -1,0 +1,13 @@
+# mTLS estricto para TODA la malla: cualquier workload con sidecar rechaza
+# tráfico HTTP plano de otro pod (solo acepta mTLS de otra identidad del mesh).
+# No afecta a los gateways de entrada (son Envoy sin sidecar: su listener es el
+# que declara el Gateway) ni a Keycloak (fuera de la malla: el sidecar del agente
+# le habla en texto plano para JWKS/token, excepción documentada).
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: istio-system
+spec:
+  mtls:
+    mode: STRICT

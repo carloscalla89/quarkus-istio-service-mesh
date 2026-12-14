@@ -34,6 +34,12 @@ public class RequestContext {
      * un servicio externo; nunca se loguea.
      */
     private String authorization;
+    /**
+     * Usuario autenticado por la malla. No se valida la firma aquí: la identidad
+     * llega en el header {@code x-jwt-payload} que inyecta el sidecar de Istio
+     * después de verificar el JWT con {@code RequestAuthentication}.
+     */
+    private String username;
     private long startNanos;
 
     /**

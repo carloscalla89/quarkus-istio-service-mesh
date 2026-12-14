@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "agent-ai-quarkus",
-    "description": "Colección de prueba manual del agente Quarkus + Kubernetes MCP (JConf Perú 2026). Requiere el entorno agent-ai-quarkus-jconfperu-env y los port-forward de Keycloak (8090) y de k8s-mcp-read/write (9001/9002).",
+    "description": "Colección de prueba manual del agente Quarkus + Kubernetes MCP (JConf Perú 2026). Requiere el entorno agent-ai-quarkus-jconfperu-env y los port-forward de Keycloak (8090) y del mcp-gateway (9091).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [

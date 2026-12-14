@@ -1,0 +1,21 @@
+# Health check del backend del LB interno (ver healthcheck-mcp-read.yaml).
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: k8s-mcp-write
+  namespace: mcp-system
+spec:
+  default:
+    checkIntervalSec: 10
+    timeoutSec: 5
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+    config:
+      type: HTTP
+      httpHealthCheck:
+        port: 9002
+        requestPath: /healthz
+  targetRef:
+    group: ""
+    kind: Service
+    name: k8s-mcp-write

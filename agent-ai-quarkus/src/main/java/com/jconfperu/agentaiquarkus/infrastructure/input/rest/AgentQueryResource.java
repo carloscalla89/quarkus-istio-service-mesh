@@ -4,7 +4,6 @@ import com.jconfperu.agentaiquarkus.application.QueryAgentUseCase;
 import com.jconfperu.agentaiquarkus.domain.dto.AgentQueryRequestDto;
 import com.jconfperu.agentaiquarkus.domain.dto.AgentResponseDto;
 import com.jconfperu.agentaiquarkus.domain.dto.GenericResponseDto;
-import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
@@ -23,7 +22,6 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 @Path("/query")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
-@RolesAllowed({"developer", "operator", "sre"})
 public class AgentQueryResource {
 
     private final QueryAgentUseCase queryAgentUseCase;
@@ -43,7 +41,7 @@ public class AgentQueryResource {
     @Operation(
             summary = "Consulta el clúster en modo lectura",
             description = "Responde preguntas sobre el clúster usando solo herramientas de lectura "
-                    + "(listar pods, obtener recursos, eventos y logs). Roles: developer, operator, sre.")
+                    + "(listar pods, obtener recursos, eventos y logs). Roles: developer, operator, sre (los exige la malla, no la app).")
     @APIResponse(responseCode = "200", description = "Respuesta generada por el agente de lectura")
     @APIResponse(responseCode = "400", description = "traceparent ausente/inválido o cuerpo inválido")
     @APIResponse(responseCode = "401", description = "Token ausente o inválido")

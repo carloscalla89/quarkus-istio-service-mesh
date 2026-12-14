@@ -13,7 +13,7 @@ PROJECT_ID="${PROJECT_ID:?Define PROJECT_ID}"
 REGION="${REGION:-us-central1}"
 AR="${AR_REPO:-jconf}"
 TAG="${TAG:-latest}"
-# all | agent | bff | ui  (útil para reconstruir solo una imagen)
+# all | agent | ui  (útil para reconstruir solo una imagen)
 ONLY="${ONLY:-all}"
 # Argumentos extra para el build native (ej. -Dquarkus.native.builder-heap-size=4g)
 NATIVE_ARGS="${NATIVE_ARGS:--Dquarkus.native.builder-heap-size=4g}"
@@ -25,13 +25,12 @@ for cmd in gcloud docker mvn; do
 done
 docker info >/dev/null 2>&1 || { echo "Docker no está corriendo"; exit 1; }
 
-builds_agent=false; builds_bff=false; builds_ui=false
+builds_agent=false; builds_ui=false
 case "$ONLY" in
-  all)   builds_agent=true; builds_bff=true; builds_ui=true ;;
+  all)   builds_agent=true; builds_ui=true ;;
   agent) builds_agent=true ;;
-  bff)   builds_bff=true ;;
   ui)    builds_ui=true ;;
-  *) echo "ONLY inválido: $ONLY (usa all|agent|bff|ui)"; exit 1 ;;
+  *) echo "ONLY inválido: $ONLY (usa all|agent|ui)"; exit 1 ;;
 esac
 
 echo "Proyecto: $PROJECT_ID | Región: $REGION | Repo: $AR | Tag: $TAG | ONLY: $ONLY"
@@ -52,17 +51,10 @@ if $builds_agent; then
   push "${PREFIX}/agent-ai-quarkus:${TAG}"
 fi
 
-if $builds_bff; then
-  echo "==> Native agent-bff"
-  (cd agent-bff && mvn -q -B -DskipTests clean package -Pnative $NATIVE_ARGS)
-  docker build -t "${PREFIX}/agent-bff:${TAG}" agent-bff
-  push "${PREFIX}/agent-bff:${TAG}"
-fi
-
 if $builds_ui; then
   echo "==> UI (React + nginx, multi-stage)"
-  docker build -f agent-ui/Dockerfile.cloudrun -t "${PREFIX}/agent-ui:${TAG}" agent-ui
-  push "${PREFIX}/agent-ui:${TAG}"
+  docker build -f k8s-ui/Dockerfile.cloudrun -t "${PREFIX}/k8s-ui:${TAG}" k8s-ui
+  push "${PREFIX}/k8s-ui:${TAG}"
 fi
 
 echo "Imágenes publicadas en ${PREFIX} (tag ${TAG})"

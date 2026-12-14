@@ -1,0 +1,24 @@
+# El único camino al agente es el front-gateway (north-south). La authN/authZ
+# por JWT/roles la aplica su sidecar (RequestAuthentication + AuthorizationPolicy).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agent-allow-front-gateway
+  namespace: experience-interface
+spec:
+  podSelector:
+    matchLabels:
+      app: agent-ai-quarkus
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: front-apps
+          podSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: front-gateway
+      ports:
+        - protocol: TCP
+          port: 8080

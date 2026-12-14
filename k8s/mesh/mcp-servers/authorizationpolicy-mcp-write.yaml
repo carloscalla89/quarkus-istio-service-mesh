@@ -1,0 +1,22 @@
+# AuthZ en el POD destino de escritura: solo el SA del gateway y rol operator/sre.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: mcp-write-pods
+  namespace: mcp-system
+spec:
+  selector:
+    matchLabels:
+      app: k8s-mcp-write
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/mcp-system/sa/mcp-gateway-istio
+      to:
+        - operation:
+            methods: ["POST", "GET", "DELETE"]
+      when:
+        - key: request.auth.claims[realm_access][roles]
+          values: ["operator", "sre"]

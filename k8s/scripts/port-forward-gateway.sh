@@ -11,8 +11,8 @@ set -euo pipefail
 
 KCTX="${KCTX:-kind-k8s-demos-cluster}"
 NAMESPACE="${GATEWAY_NAMESPACE:-front-apps}"
-SERVICE="${GATEWAY_SERVICE:-agent-gateway-istio}"
-LOCAL_PORT="${GATEWAY_PORT:-9090}"
+SERVICE="${GATEWAY_SERVICE:-front-gateway-istio}"
+LOCAL_PORT="${GATEWAY_PORT:-8080}"
 REMOTE_PORT="${REMOTE_PORT:-80}"
 
 command -v kubectl >/dev/null 2>&1 || {

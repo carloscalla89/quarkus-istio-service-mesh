@@ -10,7 +10,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
 import lombok.extern.slf4j.Slf4j;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 
 /**
  * Caso de uso de OPERACIÓN: valida la confirmación, aplica guardrails, ejecuta el
@@ -27,7 +26,7 @@ public class OperateAgentUseCase {
     private final ResponseCachePort responseCache;
     private final ClusterSnapshotPort clusterSnapshot;
     private final TokenUsageRecorder tokenUsage;
-    private final JsonWebToken jwt;
+    private final RequestContext requestContext;
 
     @Inject
     public OperateAgentUseCase(WriteAgentPort writeAgent,
@@ -36,14 +35,14 @@ public class OperateAgentUseCase {
                                ResponseCachePort responseCache,
                                ClusterSnapshotPort clusterSnapshot,
                                TokenUsageRecorder tokenUsage,
-                               JsonWebToken jwt) {
+                               RequestContext requestContext) {
         this.writeAgent = writeAgent;
         this.memoryIdResolver = memoryIdResolver;
         this.requestGuard = requestGuard;
         this.responseCache = responseCache;
         this.clusterSnapshot = clusterSnapshot;
         this.tokenUsage = tokenUsage;
-        this.jwt = jwt;
+        this.requestContext = requestContext;
     }
 
     /**
@@ -60,7 +59,8 @@ public class OperateAgentUseCase {
 
         String conversationId = memoryIdResolver.conversationId(request.conversationId());
         String memoryId = memoryIdResolver.memoryId(conversationId);
-        log.info("Operación de escritura solicitada por '{}' (memoryId={})", jwt.getName(), memoryId);
+        log.info("Operación de escritura solicitada por '{}' (memoryId={})",
+                requestContext.getUsername(), memoryId);
 
         String answer = writeAgent.operate(memoryId, request.message());
 

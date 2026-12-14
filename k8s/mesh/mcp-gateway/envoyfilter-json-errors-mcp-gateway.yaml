@@ -1,0 +1,52 @@
+# Errores 401/403 del plano de datos MCP en formato ErrorResponseDto (JSON).
+# El gateway valida el JWT y el rol por path: sin token -> 403 del RBAC, token
+# invalido -> 401 de jwt_authn. Ambos salian como texto plano de Envoy; aqui se
+# devuelve el mismo contrato JSON que usa la app, con mensaje generico, para que
+# el cliente (agente/Postman) no dependa del formato interno de la malla.
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: mcp-gateway-json-errors
+  namespace: mcp-system
+spec:
+  workloadSelector:
+    labels:
+      gateway.networking.k8s.io/gateway-name: mcp-gateway
+  configPatches:
+    - applyTo: NETWORK_FILTER
+      match:
+        context: GATEWAY
+        listener:
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+      patch:
+        operation: MERGE
+        value:
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+            local_reply_config:
+              mappers:
+                # jwt_authn: token invalido o expirado.
+                # text_format (no json_format) para que "errors":[] sea un array real.
+                - filter:
+                    status_code_filter:
+                      comparison:
+                        op: EQ
+                        value:
+                          default_value: 401
+                          runtime_key: mesh-401
+                  body_format_override:
+                    content_type: "application/json"
+                    text_format: '{"timestamp":"%START_TIME%","status":401,"error":"Unauthorized","message":"Authentication is required to access this resource","path":"%REQ(:PATH)%","errors":[]}'
+                # RBAC: sin token o sin el rol que exige el path.
+                - filter:
+                    status_code_filter:
+                      comparison:
+                        op: EQ
+                        value:
+                          default_value: 403
+                          runtime_key: mesh-403
+                  body_format_override:
+                    content_type: "application/json"
+                    text_format: '{"timestamp":"%START_TIME%","status":403,"error":"Forbidden","message":"You do not have permission to access this resource","path":"%REQ(:PATH)%","errors":[]}'

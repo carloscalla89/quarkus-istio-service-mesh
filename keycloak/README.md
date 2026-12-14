@@ -1,7 +1,7 @@
 # Keycloak — realm `jconf`
 
-Esta carpeta contiene la **preconfiguración** del realm `jconf` que usa el demo:
-reino con el cliente `agent-ai-client` (público, con *direct access grants*) y los
+El realm `jconf` usa el cliente `agent-ai-client` (público, con *direct access
+grants*), el cliente confidencial `agent-service` (`client_credentials`) y los
 tres usuarios/roles que separan los permisos del agente:
 
 | Usuario | Rol | Puede |
@@ -9,6 +9,11 @@ tres usuarios/roles que separan los permisos del agente:
 | `developer` | developer | solo `/query` (lectura) |
 | `operator` | operator | `/query` y `/operate` |
 | `sre` | sre | `/query` y `/operate` |
+
+| Cliente | Tipo | Rol del service account |
+|---|---|---|
+| `agent-ai-client` | público (`password`) | — (el token lleva el rol del usuario) |
+| `agent-service` | confidencial (`client_credentials`, secret `agent-service-secret`) | `developer` — solo lo usa el poller del snapshot |
 
 Contraseña de los tres (solo para el demo): `jconf2026`.
 

@@ -1,0 +1,7 @@
+# Namespace del plano de experiencia: el agente Quarkus y su sidecar.
+# La inyección del sidecar la activa `k8s/scripts/enable-mesh-mcp.sh`
+# (label istio.io/rev=default), igual que en mcp-system.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: experience-interface

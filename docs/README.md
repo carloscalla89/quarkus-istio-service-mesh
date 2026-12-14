@@ -1,35 +1,21 @@
 # Documentación del proyecto
 
-Diagramas de la solución en Mermaid (fuente `.mmd`, versionable y editable) con su
-documentación en Markdown.
+Diagramas Mermaid **inline** en los Markdown (se renderizan en GitHub y VS Code)
+junto a la documentación de cada vista.
 
 | Archivo | Contenido |
 |---|---|
-| [`architecture.md`](architecture.md) | Diagrama de arquitectura de software (nivel contexto/contenedores) |
-| [`components.md`](components.md) | Diagrama de componentes internos del módulo Quarkus |
-| [`diagrams/architecture.mmd`](diagrams/architecture.mmd) | Fuente Mermaid del diagrama de arquitectura |
-| [`diagrams/components.mmd`](diagrams/components.mmd) | Fuente Mermaid del diagrama de componentes |
+| [`architecture.md`](architecture.md) | Arquitectura de software (contexto/contenedores) con los dos gateways y vista de despliegue en Kubernetes (namespaces, sidecars, mTLS, EnvoyFilter) |
+| [`components.md`](components.md) | Componentes internos del módulo Quarkus (authN en la malla, `x-jwt-payload`) |
 | [`gcp-architecture.md`](gcp-architecture.md) | Arquitectura del despliegue GCP (Cloud Run + GKE), diagrama general y detallado |
-| [`diagrams/gcp-architecture.mmd`](diagrams/gcp-architecture.mmd) | Fuente Mermaid del diagrama general de GCP |
-| [`diagrams/gcp-architecture-detail.mmd`](diagrams/gcp-architecture-detail.mmd) | Fuente Mermaid del diagrama detallado de GCP |
-| [`slides/`](slides/README.md) | Deck de la charla JConf Perú 2026 (`.pptx` + guion + assets) |
+| [`presentation-outline.md`](presentation-outline.md) | Guion del talk |
+| `JConf-Peru-2026-Agentes-IA-Quarkus.pptx` | Deck de la charla |
 
-## Regenerar las imágenes (PNG/SVG)
+## Regenerar imágenes (PNG/SVG)
 
-Con `mermaid-cli` (se ejecuta una sola vez si no está instalado):
+Los diagramas viven en el propio Markdown; para exportarlos, copia el bloque en un
+`.mmd` temporal y usa `mermaid-cli`:
 
 ```bash
-npx @mermaid-js/mermaid-cli -i docs/diagrams/architecture.mmd -o docs/diagrams/architecture.png
-npx @mermaid-js/mermaid-cli -i docs/diagrams/components.mmd -o docs/diagrams/components.png
-# SVG
-npx @mermaid-js/mermaid-cli -i docs/diagrams/architecture.mmd -o docs/diagrams/architecture.svg
-npx @mermaid-js/mermaid-cli -i docs/diagrams/components.mmd -o docs/diagrams/components.svg
-
-# GCP (PNG a escala 2 para insertar en slides)
-npx @mermaid-js/mermaid-cli -i docs/diagrams/gcp-architecture.mmd -o docs/diagrams/gcp-architecture.png -s 2
-npx @mermaid-js/mermaid-cli -i docs/diagrams/gcp-architecture-detail.mmd -o docs/diagrams/gcp-architecture-detail.png -s 2
-npx @mermaid-js/mermaid-cli -i docs/diagrams/gcp-architecture.mmd -o docs/diagrams/gcp-architecture.svg
-npx @mermaid-js/mermaid-cli -i docs/diagrams/gcp-architecture-detail.mmd -o docs/diagrams/gcp-architecture-detail.svg
+npx @mermaid-js/mermaid-cli -i diagrama.mmd -o diagrama.png -s 2
 ```
-
-Los `.mmd` también se renderizan automáticamente en GitHub y VS Code.

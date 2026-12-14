@@ -2,23 +2,26 @@ package com.jconfperu.agentaiquarkus.application;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 
 /**
  * Resuelve la conversación y el identificador de memoria a partir del usuario
- * autenticado. El {@code memoryId} resultante aísla la memoria por usuario/rol
- * y por conversación: {@code <usuario>:<conversationId>}.
+ * autenticado por la malla. El {@code memoryId} resultante aísla la memoria por
+ * usuario y por conversación: {@code <usuario>:<conversationId>}.
+ * <p>
+ * La identidad no se obtiene validando el JWT aquí: el sidecar de Istio ya validó
+ * firma e issuer y dejó el payload en {@code x-jwt-payload}; el filtro lo decodifica
+ * y lo publica en {@link RequestContext}. Este resolver solo lo consume.
  */
 @ApplicationScoped
 public class MemoryIdResolver {
 
     private static final String DEFAULT_CONVERSATION = "main";
 
-    private final JsonWebToken jwt;
+    private final RequestContext requestContext;
 
     @Inject
-    public MemoryIdResolver(JsonWebToken jwt) {
-        this.jwt = jwt;
+    public MemoryIdResolver(RequestContext requestContext) {
+        this.requestContext = requestContext;
     }
 
     /**
@@ -40,7 +43,10 @@ public class MemoryIdResolver {
      * @return {@code usuario:conversación}
      */
     public String memoryId(String normalizedConversationId) {
-        String user = jwt.getName() == null || jwt.getName().isBlank() ? "anonymous" : jwt.getName();
+        String user = requestContext.getUsername();
+        if (user == null || user.isBlank()) {
+            user = "anonymous";
+        }
         return user + ":" + normalizedConversationId;
     }
 }

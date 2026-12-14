@@ -1,0 +1,13 @@
+# Servicio interno del agente Quarkus (REST en 8080 con root-path).
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-ai-quarkus
+  namespace: experience-interface
+spec:
+  selector:
+    app: agent-ai-quarkus
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

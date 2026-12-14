@@ -96,7 +96,7 @@
       "username": "service-account-agent-service",
       "enabled": true,
       "serviceAccountClientId": "agent-service",
-      "realmRoles": ["operator"]
+      "realmRoles": ["developer"]
     }
   ]
 }

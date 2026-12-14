@@ -1,0 +1,36 @@
+# AuthZ por path y rol del realm jconf (`realm_access/roles`).
+# Sustituye a la allowlist del antiguo agent-bff en el despliegue de kind: aquí se
+# decide *qué servidor* puede invocar cada rol; el filtrado por tool lo hacen los
+# propios MCP servers (read_only / disabled_tools) y el RBAC del clúster.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: mcp-roles
+  namespace: mcp-system
+spec:
+  targetRefs:
+    - kind: Gateway
+      group: gateway.networking.k8s.io
+      name: mcp-gateway
+  action: ALLOW
+  rules:
+    # Lectura: developer, operator y sre.
+    - to:
+        - operation:
+            paths: ["/mcp/read*"]
+      from:
+        - source:
+            requestPrincipals: ["*"]
+      when:
+        - key: request.auth.claims[realm_access][roles]
+          values: ["developer", "operator", "sre"]
+    # Escritura: solo operator y sre.
+    - to:
+        - operation:
+            paths: ["/mcp/write*"]
+      from:
+        - source:
+            requestPrincipals: ["*"]
+      when:
+        - key: request.auth.claims[realm_access][roles]
+          values: ["operator", "sre"]

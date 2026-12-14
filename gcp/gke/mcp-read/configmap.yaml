@@ -1,6 +1,7 @@
-# GCP/GKE: MCP de lectura. El JWT lo valida el BFF; el server usa la SA (view).
+# GCP/GKE: MCP de lectura. La entrada la controla el mcp-gateway interno (sin IP
+# pública: solo accesible desde la VPC); el server usa la SA (view).
 # Nota: este server rechaza `require_oauth=true` junto a `cluster_auth_mode=kubeconfig`
-# (exige passthrough/token-exchange). El primary delega la validación JWT al BFF.
+# (exige passthrough/token-exchange), por eso la authN del borde la hace el gateway.
 apiVersion: v1
 kind: ConfigMap
 metadata:

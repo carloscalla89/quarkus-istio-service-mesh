@@ -1,0 +1,52 @@
+# Aislamiento del plano de datos MCP: solo los pods del `mcp-gateway` (Envoy)
+# pueden entrar al puerto MCP. Al seleccionar el pod para `Ingress`, todo lo que
+# no esté permitido queda denegado: el agente, la UI o cualquier pod del clúster
+# ya no alcanzan los servidores MCP directamente.
+#
+# Se selecciona por label de pod (NetworkPolicy no soporta ServiceAccounts) y las
+# reglas viven en el mismo namespace que los MCP.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-read-allow-gateway-only
+  namespace: mcp-system
+spec:
+  podSelector:
+    matchLabels:
+      app: k8s-mcp-read
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: mcp-system
+          podSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: mcp-gateway
+      ports:
+        - protocol: TCP
+          port: 9001
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-write-allow-gateway-only
+  namespace: mcp-system
+spec:
+  podSelector:
+    matchLabels:
+      app: k8s-mcp-write
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: mcp-system
+          podSelector:
+            matchLabels:
+              gateway.networking.k8s.io/gateway-name: mcp-gateway
+      ports:
+        - protocol: TCP
+          port: 9002

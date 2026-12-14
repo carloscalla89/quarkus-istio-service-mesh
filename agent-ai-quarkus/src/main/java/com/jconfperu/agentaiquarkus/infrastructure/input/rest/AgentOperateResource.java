@@ -4,7 +4,6 @@ import com.jconfperu.agentaiquarkus.application.OperateAgentUseCase;
 import com.jconfperu.agentaiquarkus.domain.dto.AgentOperateRequestDto;
 import com.jconfperu.agentaiquarkus.domain.dto.AgentResponseDto;
 import com.jconfperu.agentaiquarkus.domain.dto.GenericResponseDto;
-import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
@@ -25,7 +24,6 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 @Path("/operate")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
-@RolesAllowed({"operator", "sre"})
 public class AgentOperateResource {
 
     private final OperateAgentUseCase operateAgentUseCase;
@@ -45,7 +43,7 @@ public class AgentOperateResource {
     @Operation(
             summary = "Opera el clúster en modo escritura",
             description = "Crea, escala o actualiza recursos usando herramientas de escritura no "
-                    + "destructivas. Requiere 'confirm: true'. Roles: operator, sre.")
+                    + "destructivas. Requiere 'confirm: true'. Roles: operator, sre (los exige la malla, no la app).")
     @APIResponse(responseCode = "200", description = "Operación ejecutada por el agente de escritura")
     @APIResponse(responseCode = "400", description = "traceparent ausente/inválido, cuerpo inválido o 'confirm' distinto de true")
     @APIResponse(responseCode = "401", description = "Token ausente o inválido")

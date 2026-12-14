@@ -1,0 +1,50 @@
+# AuthZ del agente en el sidecar: sustituye a los @RolesAllowed del codigo.
+# El microservicio ya no decide permisos; aqui se exige que el trafico venga del
+# front-gateway (principal mTLS) con token valido (requestPrincipals) y el rol
+# del realm por path.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: agent-pods
+  namespace: experience-interface
+spec:
+  selector:
+    matchLabels:
+      app: agent-ai-quarkus
+  action: ALLOW
+  rules:
+    # Lectura y conocimiento: developer, operator, sre.
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/front-apps/sa/front-gateway-istio
+            requestPrincipals: ["*"]
+      to:
+        - operation:
+            paths:
+              - /jconfperu/api/v1/agent-ai-quarkus/query*
+              - /jconfperu/api/v1/agent-ai-quarkus/knowledge*
+      when:
+        - key: request.auth.claims[realm_access][roles]
+          values: ["developer", "operator", "sre"]
+    # Escritura: solo operator y sre.
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/front-apps/sa/front-gateway-istio
+            requestPrincipals: ["*"]
+      to:
+        - operation:
+            paths:
+              - /jconfperu/api/v1/agent-ai-quarkus/operate*
+      when:
+        - key: request.auth.claims[realm_access][roles]
+          values: ["operator", "sre"]
+    # Infraestructura: openapi/health del propio Quarkus y el refresh interno
+    # (que ya exige su propio X-Refresh-Token). Sin from: no expuesto a trafico
+    # de negocio, pero accesible desde el propio pod y el scheduler.
+    - to:
+        - operation:
+            paths:
+              - /q/*
+              - /internal/*

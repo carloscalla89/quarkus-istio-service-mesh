@@ -1,0 +1,24 @@
+# AuthZ en el POD destino de lectura: solo el ServiceAccount del mcp-gateway
+# (identidad mTLS, no IP ni labels) y con rol del realm. Cualquier otro pod del
+# mesh recibe 403 aunque consiguiera saltarse la NetworkPolicy.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: mcp-read-pods
+  namespace: mcp-system
+spec:
+  selector:
+    matchLabels:
+      app: k8s-mcp-read
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/mcp-system/sa/mcp-gateway-istio
+      to:
+        - operation:
+            methods: ["POST", "GET", "DELETE"]
+      when:
+        - key: request.auth.claims[realm_access][roles]
+          values: ["developer", "operator", "sre"]

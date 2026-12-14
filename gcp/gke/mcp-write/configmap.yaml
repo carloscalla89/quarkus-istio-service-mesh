@@ -1,4 +1,4 @@
-# GCP/GKE: MCP de escritura (BFF valida el JWT; la SA ejecuta; sin delete/exec/run).
+# GCP/GKE: MCP de escritura (mcp-gateway interno de entrada; la SA ejecuta; sin delete/exec/run).
 apiVersion: v1
 kind: ConfigMap
 metadata:

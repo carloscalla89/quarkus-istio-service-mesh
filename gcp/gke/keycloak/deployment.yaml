@@ -1,6 +1,6 @@
 # Keycloak del demo: DB externa en Neon (base keycloak-db) e import del realm jconf.
 # KC_HOSTNAME queda en la URL interna para que el `iss` coincida con lo que valida
-# el agente/BFF; el navegador entra por el LB público.
+# el agente y el mcp-gateway; el navegador entra por el LB público.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

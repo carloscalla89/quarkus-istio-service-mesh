@@ -2,6 +2,7 @@ package com.jconfperu.agentaiquarkus.infrastructure.filter;
 
 import com.jconfperu.agentaiquarkus.application.RequestContext;
 import com.jconfperu.agentaiquarkus.domain.dto.ErrorResponseDto;
+import com.jconfperu.agentaiquarkus.infrastructure.security.MeshIdentityParser;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Priorities;
@@ -14,6 +15,7 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.slf4j.MDC;
 
 import java.util.HexFormat;
@@ -51,10 +53,17 @@ public class RequestResponseLoggingFilter implements ContainerRequestFilter, Con
 
 
     private final RequestContext requestContext;
+    private final MeshIdentityParser identityParser;
+    private final boolean requireMeshIdentity;
 
     @Inject
-    public RequestResponseLoggingFilter(RequestContext requestContext) {
+    public RequestResponseLoggingFilter(RequestContext requestContext,
+                                        MeshIdentityParser identityParser,
+                                        @ConfigProperty(name = "app.security.require-mesh-identity",
+                                                defaultValue = "true") boolean requireMeshIdentity) {
         this.requestContext = requestContext;
+        this.identityParser = identityParser;
+        this.requireMeshIdentity = requireMeshIdentity;
     }
 
     @Override
@@ -82,6 +91,25 @@ public class RequestResponseLoggingFilter implements ContainerRequestFilter, Con
         }
 
         Traceparent traceparent = parsed.get();
+        // La autenticación la resuelve la malla: el sidecar valida el JWT y deja el
+        // payload ya verificado en x-jwt-payload. Aquí NO se comprueba la firma;
+        // solo se exige identidad, que es la prueba de que la petición pasó por el
+        // RequestAuthentication/AuthorizationPolicy del pod.
+        String username = identityParser
+                .username(request.getHeaderString(MeshIdentityParser.PAYLOAD_HEADER))
+                .orElse(null);
+        if (username == null && requireMeshIdentity) {
+            request.abortWith(Response
+                    .status(Response.Status.UNAUTHORIZED)
+                    .entity(ErrorResponseDto.of(
+                            Response.Status.UNAUTHORIZED.getStatusCode(),
+                            Response.Status.UNAUTHORIZED.getReasonPhrase(),
+                            "Missing authenticated identity: the request did not go through the mesh",
+                            path,
+                            List.of()))
+                    .build());
+            return;
+        }
         // El span de esta petición genera un id propio; el trace_id y parent_id
         // continúan la cadena de propagación del llamador.
         String traceId = traceparent.traceId();
@@ -95,6 +123,7 @@ public class RequestResponseLoggingFilter implements ContainerRequestFilter, Con
         // Se conservan los headers crudos para reenviarlos; nunca se loguean.
         requestContext.setTraceparent(request.getHeaderString(TRACEPARENT_HEADER));
         requestContext.setAuthorization(request.getHeaderString(HttpHeaders.AUTHORIZATION));
+        requestContext.setUsername(username);
         requestContext.setMethod(request.getMethod());
         requestContext.setRootPath(rootPath);
         requestContext.setPath(path);

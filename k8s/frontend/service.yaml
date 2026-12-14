@@ -2,11 +2,11 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: agent-ui
+  name: k8s-ui
   namespace: front-apps
 spec:
   selector:
-    app: agent-ui
+    app: k8s-ui
   ports:
     - name: http
       port: 80
