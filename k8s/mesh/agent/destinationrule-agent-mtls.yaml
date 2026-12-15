@@ -1,0 +1,16 @@
+# mTLS explícito hacia el agente desde el infra-gateway. El auto-mTLS debería
+# deducirlo del PeerAuthentication STRICT, pero en Istio 1.31 el gateway solo
+# cifra si el endpoint trae la metadata tlsMode vía EDS; sin ella manda texto
+# plano y el sidecar del agente responde con RST (503 "remote connection
+# failure" en el borde). Dejarlo explícito elimina esa dependencia y hace
+# visible la intención (mismo criterio que destinationrule-mcp-read/write).
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: agent-mtls
+  namespace: experience-interface
+spec:
+  host: agent-ai-quarkus.experience-interface.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL

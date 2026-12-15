@@ -1,7 +1,7 @@
 # AuthZ por path y rol del realm jconf (`realm_access/roles`).
 # Sustituye a la allowlist del antiguo agent-bff en el despliegue de kind: aquí se
 # decide *qué servidor* puede invocar cada rol; el filtrado por tool lo hacen los
-# propios MCP servers (read_only / disabled_tools) y el RBAC del clúster.
+# propios MCP servers (read_only / disabled_tools) y el RBAC del clúster. 
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:

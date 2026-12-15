@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Port-forward del borde del demo (Gateway API / infra-gateway) al puerto local 9090.
+# Port-forward del borde del demo (Gateway API / infra-gateway) al puerto local 8080.
 # Expone el agente (/jconfperu) y Keycloak (/realms). La SPA (front-ui) vive en
 # Cloud Run; en dev local usa este port-forward de su vite proxy.
 #
@@ -13,7 +13,7 @@ set -euo pipefail
 KCTX="${KCTX:-kind-k8s-demos-cluster}"
 NAMESPACE="${GATEWAY_NAMESPACE:-istio-ingress-infra}"
 SERVICE="${GATEWAY_SERVICE:-infra-gateway-istio}"
-LOCAL_PORT="${GATEWAY_PORT:-9090}"
+LOCAL_PORT="${GATEWAY_PORT:-8080}"
 REMOTE_PORT="${REMOTE_PORT:-80}"
 
 command -v kubectl >/dev/null 2>&1 || {
