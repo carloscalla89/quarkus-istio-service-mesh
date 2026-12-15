@@ -8,7 +8,7 @@ REGION="${REGION:-us-central1}"
 PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
 ROOT_PATH="/jconfperu/api/v1/agent-ai-quarkus"
 PY="$(command -v python || command -v python3)"  # Windows usa python; Linux python3
-UI_URL=$(gcloud run services describe k8s-ui --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')
+UI_URL=$(gcloud run services describe front-ui --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')
 AGENT_URL=$(gcloud run services describe agent-ai-quarkus --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')
 KC_IP=$(gcloud compute addresses describe keycloak-ip --region "$REGION" --project "$PROJECT_ID" --format='value(address)')
 MCP_GW_IP=$(gcloud compute addresses describe mcp-gw-ip --region "$REGION" --project "$PROJECT_ID" --format='value(address)')

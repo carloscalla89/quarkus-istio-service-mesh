@@ -1,0 +1,82 @@
+# Cloud Run (Knative) para el agente Quarkus (binario native de la imagen).
+# Equivalente declarativo de lo que antes hacía `gcloud run deploy agent-ai-quarkus`
+# en gcp/scripts/03-deploy-cloudrun.sh.
+# Placeholders @...@ sustituidos por gcp/cloudrun/deploy.sh.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: agent-ai-quarkus
+  labels:
+    cloud.googleapis.com/location: "@REGION@"
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "10"
+        # Direct VPC egress: solo rangos privados (mcp-gateway interno de GKE).
+        run.googleapis.com/network-interfaces: '[{"network":"default","subnetwork":"default"}]'
+        run.googleapis.com/vpc-access-egress: private-ranges-only
+    spec:
+      timeoutSeconds: 900
+      containers:
+        - name: agent-ai-quarkus
+          image: "@IMAGE@"
+          ports:
+            - name: http1
+              containerPort: 8080
+          env:
+            - name: MCP_READ_URL
+              value: "http://@MCP_GW_IP@/mcp/read"
+            - name: MCP_WRITE_URL
+              value: "http://@MCP_GW_IP@/mcp/write"
+            - name: JWT_ISSUER
+              value: "http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf"
+            - name: JWT_PUBLIC_KEY_LOCATION
+              value: "http://@KC_IP@/realms/jconf/protocol/openid-connect/certs"
+            - name: KEYCLOAK_TOKEN_URL
+              value: "http://@KC_IP@/realms/jconf/protocol/openid-connect/token"
+            - name: KEYCLOAK_CLIENT_ID
+              value: "agent-service"
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gemini-api-key
+                  key: latest
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: agent-db-url
+                  key: latest
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: agent-db-user
+                  key: latest
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agent-db-password
+                  key: latest
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: agent-service-secret
+                  key: latest
+            - name: SNAPSHOT_REFRESH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: snapshot-refresh-token
+                  key: latest
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          # El agente no trae smallrye-health (/q/health): solo probe TCP de arranque.
+          startupProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 30

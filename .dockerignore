@@ -1,0 +1,6 @@
+# Ignora artefactos locales en builds cuyo contexto es la raíz del repo
+# (p. ej. front-ui para Cloud Run: gcp/cloudrun/front-ui/Dockerfile).
+.git
+**/node_modules
+**/dist
+**/target

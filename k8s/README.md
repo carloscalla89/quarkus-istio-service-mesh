@@ -1,8 +1,10 @@
 # Manifiestos del clúster (kind `k8s-demos`)
 
 Todo lo que se despliega en el clúster para el demo, repartido en cuatro
-namespaces: `front-apps` (UI + gateway), `experience-interface` (agente),
-`mcp-system` (gateway MCP + servidores MCP) y `keycloak`.
+namespaces: `istio-ingress-infra` (borde Gateway API `infra-gateway`),
+`experience-interface` (agente), `mcp-system` (gateway MCP + servidores MCP) y
+`keycloak`. La SPA (`front-ui`) **no** vive en el clúster: se despliega en Cloud Run
+con la configuración de [`../gcp/cloudrun/`](../gcp/cloudrun/).
 
 ## Orden de aplicación
 
@@ -10,7 +12,7 @@ namespaces: `front-apps` (UI + gateway), `experience-interface` (agente),
 # 1) Namespaces
 kubectl --context kind-k8s-demos-cluster apply -f namespace.yaml
 kubectl --context kind-k8s-demos-cluster apply -f experience-interface/namespace.yaml
-kubectl --context kind-k8s-demos-cluster apply -f frontend/namespace.yaml
+kubectl --context kind-k8s-demos-cluster apply -f infra-gateway/namespace.yaml
 
 # 2) RBAC (ServiceAccounts + ClusterRoles + bindings de los MCP)
 kubectl --context kind-k8s-demos-cluster apply -f rbac/
@@ -19,17 +21,16 @@ kubectl --context kind-k8s-demos-cluster apply -f rbac/
 kubectl --context kind-k8s-demos-cluster apply -f mcp-read/
 kubectl --context kind-k8s-demos-cluster apply -f mcp-write/
 
-# 4) Gateway MCP (routing /mcp/read y /mcp/write) y gateway de la UI
+# 4) Gateways: MCP (routing /mcp/read y /mcp/write) y borde del demo
 kubectl --context kind-k8s-demos-cluster apply -f mcp-gateway/
-kubectl --context kind-k8s-demos-cluster apply -f front-gateway/
+kubectl --context kind-k8s-demos-cluster apply -f infra-gateway/
 
 # 5) Mesh: sidecars (2/2) en ambos namespaces + políticas Istio de los dos planos
 ./scripts/enable-mesh-mcp.sh
 kubectl --context kind-k8s-demos-cluster apply -R -f mesh/
 
-# 6) Agente y UI (el front apunta al gateway y el agente al mcp-gateway)
+# 6) Agente (escucha al infra-gateway y el agente apunta al mcp-gateway)
 kubectl --context kind-k8s-demos-cluster apply -f experience-interface/
-kubectl --context kind-k8s-demos-cluster apply -f frontend/deployment.yaml -f frontend/service.yaml
 
 # 7) Aislamiento de red al final (default deny + allowlist)
 kubectl --context kind-k8s-demos-cluster apply -f networkpolicy/
@@ -38,7 +39,7 @@ kubectl --context kind-k8s-demos-cluster apply -f networkpolicy/
 ## MCP gateway y aislamiento
 
 El plano de datos MCP tiene su propio Gateway (`mcp-gateway`, namespace `mcp-system`,
-listener `:8080`), separado del `front-gateway` de la UI:
+listener `:8080`), separado del `infra-gateway` del borde:
 
 | Path | Backend | Roles |
 |---|---|---|
@@ -51,8 +52,8 @@ listener `:8080`), separado del `front-gateway` de la UI:
 - Las rutas reescriben a `/mcp` (el path externo identifica el servidor) y fijan
   `timeouts: 0s` para el handshake MCP y las tool calls largas.
 - `networkpolicy/mcp-ingress-gateway-only.yaml` deja entrar **solo** a los pods del
-  gateway: ni el agente, ni la UI, ni un pod de `experience-interface` llegan a los
-  MCP directamente.
+  gateway: ni el agente ni un pod de `experience-interface` llegan a los MCP
+  directamente.
 - El agente necesita las credenciales `client_credentials` del cliente
   `agent-service` (Secret `keycloak-service-client` en `experience-interface`)
   porque el poller del snapshot llama al gateway sin usuario en contexto.
@@ -63,13 +64,13 @@ listener `:8080`), separado del `front-gateway` de la UI:
 
 | From → To | Puerto | Archivo |
 |---|---|---|
-| pods del `front-gateway` → agente | 8080 | `experience-interface-allow-front-gateway.yaml` |
+| pods del `infra-gateway` (ns `istio-ingress-infra`) → agente | 8080 | `experience-interface-allow-edge.yaml` |
 | agente → pods del `mcp-gateway` | 8080 | `mcp-ingress-agent-to-gateway.yaml` |
 | pods del `mcp-gateway` → `k8s-mcp-read` / `write` | 9001/9002 | `mcp-ingress-gateway-only.yaml` |
 | cualquier otro tráfico entre `experience-interface` y `mcp-system` | — | **denegado** (`*-default-deny-ingress.yaml`) |
 
-El gateway de la UI hacia `/realms` (Keycloak) y hacia la SPA no lleva netpol: se
-mantiene abierto como borde north-south.
+El `infra-gateway` hacia `/realms` (Keycloak) no lleva netpol: se mantiene abierto
+como borde north-south del demo local.
 
 ## Mesh: sidecars, authN/authZ por pod y mTLS estricta
 
@@ -84,7 +85,7 @@ mantiene abierto como borde north-south.
 | `mcp-servers/AuthorizationPolicy` | solo el principal `sa/mcp-gateway-istio` con rol del realm |
 | `mcp-servers/DestinationRule` | `ISTIO_MUTUAL` explícito y sin recortar conexiones SSE |
 | `agent/RequestAuthentication` | valida el JWT en su sidecar y publica `x-jwt-payload` |
-| `agent/AuthorizationPolicy` | solo el principal `sa/front-gateway-istio` + roles por path |
+| `agent/AuthorizationPolicy` | solo el principal `sa/infra-gateway-istio` (ns `istio-ingress-infra`) + roles por path |
 | `agent/Telemetry` + `EnvoyFilter` | access log y errores 401/403 como JSON genérico |
 
 Resultado: texto plano al MCP → `connection reset`; otra identidad → denegado.
@@ -130,13 +131,13 @@ La carpeta [`scripts/`](scripts/) tiene los port-forward listos para probar con 
 
 ```bash
 cd scripts
-./port-forward-gateway.sh        # front-gateway en :9090
+./port-forward-gateway.sh        # infra-gateway en :9090
 ./port-forward-keycloak.sh       # Keycloak en :8090
 ```
 
 | Script | Destino | Puerto local |
 |---|---|---|
-| `port-forward-gateway.sh` | `svc/front-gateway-istio` (ns `front-apps`) | `9090` |
+| `port-forward-gateway.sh` | `svc/infra-gateway-istio` (ns `istio-ingress-infra`) | `9090` |
 | `port-forward-mcp-gateway.sh` | `svc/mcp-gateway-istio` (ns `mcp-system`) | `9091` |
 | `port-forward-agent.sh` | `svc/agent-ai-quarkus` (ns `experience-interface`) | `8080` |
 | `port-forward-keycloak.sh` | `svc/keycloak` (ns `keycloak`) | `8090` |
@@ -150,7 +151,7 @@ escenario (dev local, agente en kind o UI).
 ```bash
 kubectl --context kind-k8s-demos-cluster -n experience-interface get pods,svc
 kubectl --context kind-k8s-demos-cluster -n mcp-system get pods,svc,gateway,httproute,networkpolicy
-kubectl --context kind-k8s-demos-cluster -n front-apps get gateway,httproute,pods
+kubectl --context kind-k8s-demos-cluster -n istio-ingress-infra get gateway,httproute,pods
 
 # MCP gateway: sin token debe dar 403 y con token de developer, 200
 cd scripts && ./port-forward-mcp-gateway.sh &
@@ -169,17 +170,18 @@ La carpeta [`demo/`](demo/) trae 5 pods (namespace `apps`, etiqueta `demo=jconf2
 para practicar el diagnóstico del agente: `Running`, `CrashLoopBackOff`,
 `ImagePullBackOff`, `OOMKilled` y `Pending`. Ver [`demo/README.md`](demo/README.md).
 
-## Frontend + Gateway API
+## Frontend (Cloud Run) + borde `infra-gateway`
 
-- [`frontend/`](frontend/): namespace `front-apps` con el Deployment/Service de la
-  SPA React (`k8s-ui`), servida por nginx como estáticos.
-- [`gateway/`](gateway/): `Gateway` (Istio) y `HTTPRoute`s que enrutan un único
-  punto de entrada HTTP: `/` → `k8s-ui`, `/jconfperu` → `agent-ai-quarkus`,
-  `/realms` → `keycloak`. Incluye los `ReferenceGrant` cross-namespace.
+- El frontend (`front-ui`, SPA React + nginx) ya **no** se despliega en el clúster:
+  su build y su despliegue viven en [`../gcp/cloudrun/`](../gcp/cloudrun/). En local
+  se sirve con `npm run dev` (`front-ui/vite.config.ts` hace proxy a `:9090`).
+- [`infra-gateway/`](infra-gateway/): namespace `istio-ingress-infra` con el `Gateway`
+  (Istio) `infra-gateway` y sus `HTTPRoute`s: `/jconfperu` → `agent-ai-quarkus`,
+  `/realms` → `keycloak`. Incluye los `ReferenceGrant` cross-namespace en
+  `experience-interface` y `keycloak`.
 
 ```bash
-kubectl --context kind-k8s-demos-cluster apply -f frontend/namespace.yaml
-kubectl --context kind-k8s-demos-cluster apply -f frontend/
-kubectl --context kind-k8s-demos-cluster apply -f gateway/
-kubectl --context kind-k8s-demos-cluster -n front-apps port-forward svc/front-gateway-istio 9090:80
+kubectl --context kind-k8s-demos-cluster apply -f infra-gateway/namespace.yaml
+kubectl --context kind-k8s-demos-cluster apply -f infra-gateway/
+kubectl --context kind-k8s-demos-cluster -n istio-ingress-infra port-forward svc/infra-gateway-istio 9090:80
 ```

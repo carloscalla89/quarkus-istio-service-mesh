@@ -8,7 +8,7 @@ clúster y medición de tokens.
 
 ```mermaid
 flowchart LR
-    Dev["Postman / k8s-ui (vía Gateway)"] -->|"traceparent + JWT"| EDGE["Gateway + sidecar Istio<br/>JWT · roles por path<br/>401/403 JSON"]
+    Dev["Postman / front-ui (Cloud Run o infra-gateway)"] -->|"traceparent + JWT"| EDGE["Borde / Gateway + sidecar Istio<br/>JWT · roles por path<br/>401/403 JSON"]
 
     EDGE -->|"x-jwt-payload"| TF["RequestResponseLoggingFilter"]
 

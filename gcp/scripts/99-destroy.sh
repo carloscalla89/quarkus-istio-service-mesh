@@ -20,7 +20,7 @@ ZONE="${ZONE:-us-central1-a}"
 AR="${AR_REPO:-jconf}"
 CLUSTER="${CLUSTER_NAME:-jconf-demo}"
 SCHED_JOB="${SCHED_JOB:-snapshot-refresh}"
-SERVICES=(k8s-ui agent-ai-quarkus)
+SERVICES=(front-ui agent-ai-quarkus)
 IPS=(mcp-gw-ip keycloak-ip)
 SECRETS=(
   gemini-api-key

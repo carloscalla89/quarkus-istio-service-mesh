@@ -11,8 +11,9 @@ agente resuelta en el sidecar de Istio** (el microservicio no valida la firma).
 | Carpeta | Contenido |
 |---|---|
 | [`agent-ai-quarkus/`](agent-ai-quarkus/) | Microservicio Quarkus (Clean Architecture) con dos agentes `@AiService` |
-| [`k8s-ui/`](k8s-ui/) | SPA React + Vite que muestra la interacción MCP y los estados del clúster |
-| [`k8s/`](k8s/) | Manifiestos: namespaces, RBAC, MCP servers, `mcp-gateway`, NetworkPolicy, agente, frontend y Gateway API |
+| [`front-ui/`](front-ui/) | SPA React + Vite que muestra la interacción MCP y los estados del clúster (se despliega en Cloud Run) |
+| [`gcp/cloudrun/`](gcp/cloudrun/) | Configuración de Cloud Run del front: Dockerfile, nginx same-origin, `service.yaml` y `deploy.sh` |
+| [`k8s/`](k8s/) | Manifiestos: namespaces, RBAC, MCP servers, `mcp-gateway`, NetworkPolicy, agente y borde Gateway API (`infra-gateway`) |
 | [`keycloak/`](keycloak/) | Preconfiguración del realm `jconf` (usuarios developer/operator/sre) |
 | [`docs/`](docs/) | Diagramas de arquitectura y componentes (Mermaid) |
 | [`AGENTS.md`](AGENTS.md) | Guía para agentes de código y convenciones del repo |
@@ -20,8 +21,12 @@ agente resuelta en el sidecar de Istio** (el microservicio no valida la firma).
 ## Arquitectura (resumen)
 
 ```
-Navegador ─► front-gateway (Istio, ns front-apps)
-              ├── /          ─► k8s-ui (SPA React)
+Navegador ─► Cloud Run front-ui (SPA React + nginx same-origin)
+              ├── /          ─► SPA (estáticos)
+              ├── /jconfperu  ─► agent-ai-quarkus (Cloud Run o ns experience-interface)
+              └── /realms    ─► Keycloak (realm jconf)
+
+En kind el borde del clúster es infra-gateway (Gateway API, ns istio-ingress-infra):
               ├── /jconfperu  ─► agent-ai-quarkus (ns experience-interface)
               └── /realms    ─► Keycloak (realm jconf)
                                     ▲
@@ -49,7 +54,7 @@ bloquearía por sí sola un acceso indebido:
 | # | Capa | Recursos | Efecto |
 |---|---|---|---|
 | 1 | Transporte | **un único `PeerAuthentication`** (`default` en `istio-system`, `mode: STRICT`, ver `k8s/mesh/meshwide/peerauthentication-mtls-strict.yaml`) | Todo workload con sidecar exige mTLS; texto plano entre pods → `connection reset`. Keycloak queda fuera de la malla (excepción documentada para JWKS/token). |
-| 2 | Red | `NetworkPolicy` **default-deny + allowlist** en `experience-interface` y `mcp-system` | Solo se abren tres flujos: `front-gateway` → agente, agente → `mcp-gateway` y `mcp-gateway` → MCP servers. Ningún pod alcanza los MCP saltándose el gateway. |
+| 2 | Red | `NetworkPolicy` **default-deny + allowlist** en `experience-interface` y `mcp-system` | Solo se abren tres flujos: `infra-gateway` → agente, agente → `mcp-gateway` y `mcp-gateway` → MCP servers. Ningún pod alcanza los MCP saltándose el gateway. |
 | 3 | Identidad (authN) | `RequestAuthentication` con el realm `jconf` y JWKS de Keycloak | El sidecar valida firma e `iss` del JWT. En el agente el payload ya verificado se publica en `x-jwt-payload`; el microservicio **no** valida la firma (sin SmallRye JWT). |
 | 4 | Autorización (authZ) | `AuthorizationPolicy` **ALLOW estrictas** (todo lo no listado → `403`) | Se exige **identidad mTLS** (ServiceAccount) + `requestPrincipals` (token válido) + **rol del realm por path**. |
 | 5 | Aplicación | RBAC de Kubernetes (`view` / `mcp-editor`), `read_only` / `disabled_tools` de cada MCP, guardrails de entrada/salida y `traceparent` obligatorio | Un token válido no basta: el permiso efectivo sobre el clúster y sobre las tools se recorta también en la app y en los MCP servers. |
@@ -58,7 +63,7 @@ bloquearía por sí sola un acceso indebido:
 
 | Origen → destino | Puerto | Control |
 |---|---|---|
-| `front-gateway-istio` (ns `front-apps`) → `agent-ai-quarkus` | 8080 | NetworkPolicy + AuthorizationPolicy: solo ese SA; `/query` y `/knowledge` → `developer`/`operator`/`sre`, `/operate` → `operator`/`sre` |
+| `infra-gateway-istio` (ns `istio-ingress-infra`) → `agent-ai-quarkus` | 8080 | NetworkPolicy + AuthorizationPolicy: solo ese SA; `/query` y `/knowledge` → `developer`/`operator`/`sre`, `/operate` → `operator`/`sre` |
 | `agent-ai-quarkus` → `mcp-gateway-istio` | 8080 | NetworkPolicy + JWT del usuario (o `client_credentials` del cliente `agent-service` para el poller) |
 | `mcp-gateway-istio` → `k8s-mcp-read` / `k8s-mcp-write` | 9001 / 9002 | NetworkPolicy + AuthorizationPolicy por pod: solo el SA del gateway y el rol por path |
 | cualquier otro pod → agente, gateway o MCP | — | **denegado** (default-deny) |
@@ -86,7 +91,7 @@ identidades distintas y complementarias, no dos formas de escribir lo mismo.
   no es `sa/mcp-gateway-istio` → `403`. Eso frena el movimiento lateral;
   `namespaces`/`serviceAccounts` no sirven porque se basan en labels.
 - **El agente combina ambas** (`k8s/mesh/agent/authorizationpolicy-agent.yaml`):
-  `principals` (solo `sa/front-gateway-istio`) **+** `requestPrincipals` **+** rol.
+  `principals` (solo `sa/infra-gateway-istio`) **+** `requestPrincipals` **+** rol.
 - La condición por rol (`request.auth.claims[realm_access][roles]`) necesita JWT: en
   el MCP funciona porque el gateway reenvía el token (`forwardOriginalToken: true`)
   y el pod destino tiene su propio `RequestAuthentication`.
@@ -116,14 +121,14 @@ kubectl --context kind-k8s-demos-cluster -n experience-interface \
 # Namespaces + RBAC + los dos MCP servers
 kubectl --context kind-k8s-demos-cluster apply -f k8s/namespace.yaml
 kubectl --context kind-k8s-demos-cluster apply -f k8s/experience-interface/namespace.yaml
-kubectl --context kind-k8s-demos-cluster apply -f k8s/frontend/namespace.yaml
+kubectl --context kind-k8s-demos-cluster apply -f k8s/infra-gateway/namespace.yaml
 kubectl --context kind-k8s-demos-cluster apply -f k8s/rbac
 kubectl --context kind-k8s-demos-cluster apply -f k8s/mcp-read
 kubectl --context kind-k8s-demos-cluster apply -f k8s/mcp-write
 
-# Gateways (routing MCP + routing de la UI)
+# Gateways (routing MCP + borde del demo)
 kubectl --context kind-k8s-demos-cluster apply -f k8s/mcp-gateway
-kubectl --context kind-k8s-demos-cluster apply -f k8s/front-gateway
+kubectl --context kind-k8s-demos-cluster apply -f k8s/infra-gateway
 
 # Mesh: sidecars (2/2) en ambos namespaces + RequestAuthentication/AuthorizationPolicy
 # + PeerAuthentication STRICT global + mTLS
@@ -170,32 +175,30 @@ kind load docker-image agent-ai-quarkus:latest --name k8s-demos-cluster
 kubectl --context kind-k8s-demos-cluster apply -f k8s/experience-interface/
 ```
 
-### 4. Desplegar la UI + Gateway API
+### 4. Desplegar el borde (`infra-gateway`) y el front (Cloud Run)
 
 ```bash
-# Namespace front-apps + SPA + Gateway/Routes
-kubectl --context kind-k8s-demos-cluster apply -f k8s/frontend/namespace.yaml
-kubectl --context kind-k8s-demos-cluster apply -f k8s/frontend/deployment.yaml -f k8s/frontend/service.yaml
-kubectl --context kind-k8s-demos-cluster apply -f k8s/front-gateway/gateway.yaml
-kubectl --context kind-k8s-demos-cluster apply -f k8s/front-gateway/referencegrant-agent.yaml -f k8s/front-gateway/referencegrant-keycloak.yaml
-kubectl --context kind-k8s-demos-cluster apply -f k8s/front-gateway/httproute-ui.yaml -f k8s/front-gateway/httproute-api.yaml -f k8s/front-gateway/httproute-keycloak.yaml
+# Borde Gateway API (ns istio-ingress-infra): /jconfperu → agente, /realms → Keycloak
+kubectl --context kind-k8s-demos-cluster apply -f k8s/infra-gateway/
 
-# Imagen de la UI en kind (si cambió el código)
-cd k8s-ui && npm run build && docker build -t k8s-ui:latest .
-kind load docker-image k8s-ui:latest --name k8s-demos-cluster
-cd ..
+# Front en Cloud Run (SPA + nginx same-origin): config y deploy en gcp/cloudrun/
+PROJECT_ID=<tu-proyecto> bash gcp/cloudrun/deploy.sh
 ```
+
+En **dev local** no hace falta Cloud Run: `cd front-ui && npm install && npm run dev`
+sirve la SPA en `:5173` con proxy a `/jconfperu` y `/realms` en `localhost:9090`.
 
 ### 5. Probar (UI y Postman)
 
 ```bash
 cd k8s/scripts
-./port-forward-gateway.sh      # 9090 (UI + /jconfperu)
+./port-forward-gateway.sh      # 9090 (infra-gateway: /jconfperu + /realms)
 ./port-forward-keycloak.sh     # 8090 (tokens)
 ```
 
-- **UI:** abre **http://localhost:9090/** → login (operator/jconf2026) → chat, estado del
-  clúster y operaciones. Todo pasa por el Gateway API.
+- **UI en Cloud Run:** abre la `UI_URL` que imprime `gcp/cloudrun/deploy.sh` →
+  login (operator/jconf2026) → chat, estado del clúster y operaciones.
+- **UI en dev local:** abre **http://localhost:5173/** con el `infra-gateway` port-forwardeado.
 - **MCP gateway:** `http://localhost:9091/mcp/read` y `/mcp/write` con
   `Authorization: Bearer <token>` (script `port-forward-mcp-gateway.sh`).
 - **Postman:** importa la colección y el entorno (requests de `Auth`, `/query`,

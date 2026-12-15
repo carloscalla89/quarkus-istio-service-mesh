@@ -1,7 +1,7 @@
 # mcp-gateway — plano de datos MCP (Istio)
 
 Gateway dedicado a enrutar el tráfico MCP. Vive en `mcp-system` y escucha en
-`:8080`, separado del `front-gateway` de la UI (`front-apps:80`) para que las
+`:8080`, separado del `infra-gateway` de la UI (`istio-ingress-infra:80`) para que las
 políticas JWT no afecten a `/jconfperu` ni a `/realms`.
 
 ```
@@ -104,7 +104,7 @@ identidades distintas y complementarias, no dos formas de escribir lo mismo.
   certificado no es `sa/mcp-gateway-istio` → `403`. Eso frena el movimiento
   lateral; `namespaces`/`serviceAccounts` no sirven porque se basan en labels.
 - **El agente combina ambas** (`k8s/mesh/agent/authorizationpolicy-agent.yaml`):
-  `principals` (solo `sa/front-gateway-istio`) **+** `requestPrincipals` **+** rol.
+  `principals` (solo `sa/infra-gateway-istio`) **+** `requestPrincipals` **+** rol.
 - La condición por rol (`request.auth.claims[realm_access][roles]`) necesita JWT: en
   el MCP funciona porque el gateway reenvía el token (`forwardOriginalToken: true`)
   y el pod destino tiene su propio `RequestAuthentication`.

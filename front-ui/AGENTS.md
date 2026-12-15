@@ -1,4 +1,4 @@
-# k8s-ui
+# front-ui
 
 SPA React + Vite que muestra visualmente cómo el agente Quarkus usa el **MCP server**
 para leer/operar el clúster de Kubernetes. Pensada para la demo del JConf Perú 2026.
@@ -14,15 +14,20 @@ para leer/operar el clúster de Kubernetes. Pensada para la demo del JConf Perú
   desde memoria/caché, ámbar = llamada al LLM) y total de sesión en el header.
 - Panel de **escritura** (`/operate`) solo para roles `operator`/`sre`.
 
-## Routing (Gateway API)
+## Routing (same-origin)
 
-La SPA habla siempre contra su propio origin; el Gateway de Istio enruta:
+La SPA habla siempre contra su propio origin. En Cloud Run el nginx del contenedor
+(`gcp/cloudrun/front-ui/nginx.conf.template`) hace de proxy same-origin:
 
 | Ruta | Backend |
 |---|---|
-| `/jconfperu/*` | `svc/agent-ai-quarkus` (ns `experience-interface`) |
-| `/realms/*` | `svc/keycloak` (ns `keycloak`) |
-| `/*` | `svc/k8s-ui` (esta SPA) |
+| `/jconfperu/*` | `${AGENT_URL}` (servicio Cloud Run del agente) |
+| `/realms/*` | `${KEYCLOAK_URL}` (Keycloak, reescribe `Origin`) |
+| `/*` | esta SPA (estáticos) |
+
+En kind no hay frontend en el clúster: el borde es el Gateway API
+`k8s/infra-gateway/` (ns `istio-ingress-infra`), que expone `/jconfperu` → agente y
+`/realms` → Keycloak en `localhost:9090`.
 
 ## Desarrollo local
 
@@ -31,18 +36,19 @@ npm install
 npm run dev        # http://localhost:5173 (proxy a localhost:9090 por vite.config.ts)
 ```
 
-Requiere el port-forward del Gateway en `localhost:9090`:
+Requiere el port-forward del `infra-gateway` en `localhost:9090`:
 
 ```bash
 ../k8s/scripts/port-forward-gateway.sh
 ```
 
-## Build de producción / contenedor
+## Build de producción (Cloud Run)
+
+La configuración de build y despliegue vive en `gcp/cloudrun/`:
 
 ```bash
-npm run build
-docker build -t k8s-ui:latest .
-docker run --rm -p 9090:80 k8s-ui:latest   # solo estáticos; el routing es del gateway
+# desde la raíz del repo
+bash gcp/cloudrun/deploy.sh        # build + push de front-ui + gcloud run services replace
 ```
 
 ## Convenciones

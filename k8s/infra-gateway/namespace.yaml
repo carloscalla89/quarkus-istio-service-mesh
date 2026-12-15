@@ -1,0 +1,7 @@
+# Namespace del borde (Gateway API, Istio): único punto de entrada al plano de
+# experiencia (agente) y a Keycloak. Sin inyección de sidecar: el Deployment
+# "infra-gateway-istio" que crea Istio es el propio data plane del gateway.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: istio-ingress-infra

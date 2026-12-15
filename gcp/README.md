@@ -13,7 +13,7 @@ caché y `keycloak-db`).
 ## Arquitectura
 
 ```
-Browser ─► Cloud Run k8s-ui (nginx)
+Browser ─► Cloud Run front-ui (nginx)
    ├─ /jconfperu ─► Cloud Run agent-ai-quarkus (native, min=0)
    │                 └─ Bearer del usuario ─► mcp-gateway (GKE, IP INTERNA)
    │                                              └─► k8s-mcp-read / k8s-mcp-write (ClusterIP)
@@ -51,14 +51,18 @@ gcp/
 ├── scripts/
 │   ├── 00-bootstrap.sh              # APIs, AR, clúster, IPs (una vez)
 │   ├── 01-secrets.sh                # Secret Manager (una vez)
-│   ├── build-push-images.sh         # native agent + UI → Artifact Registry
+│   ├── build-push-images.sh         # native agent + front-ui → Artifact Registry
 │   ├── 02-deploy-gke.sh             # namespaces, RBAC, MCP, mcp-gateway, Keycloak, demo
-│   ├── 03-deploy-cloudrun.sh        # agente native + UI
+│   ├── 03-deploy-cloudrun.sh        # delega en gcp/cloudrun/deploy.sh (SKIP_BUILD=1)
 │   ├── 04-scheduler.sh              # snapshot-refresh cada minuto
 │   ├── 05-smoke.sh                  # validación E2E
 │   ├── deploy-all.sh                # build + 02..05
 │   └── 99-destroy.sh                # borra TODO lo de GCP (con confirmación)
-├── cloudrun/ (documentado en scripts/03)
+├── cloudrun/                        # config Cloud Run del front y del agente
+│   ├── front-ui/{Dockerfile,nginx.conf.template,service.yaml}
+│   ├── agent/service.yaml
+│   ├── deploy.sh                    # render + services replace + IAM + URLs
+│   └── README.md
 └── README.md
 ```
 
@@ -94,8 +98,8 @@ bash gcp/scripts/build-push-images.sh
 TAG=v1 ONLY=ui bash gcp/scripts/build-push-images.sh
 ```
 
-Compila `agent-ai-quarkus` en native (Docker) y construye la UI
-(React + nginx, `Dockerfile.cloudrun`); publica las 2 en
+Compila `agent-ai-quarkus` en native (Docker) y construye `front-ui`
+(React + nginx, `gcp/cloudrun/front-ui/Dockerfile`); publica las 2 en
 `$REGION-docker.pkg.dev/$PROJECT_ID/jconf`. El `TAG` debe ser el mismo en el
 build y en el despliegue (por defecto `latest`).
 
@@ -111,16 +115,19 @@ SKIP_GKE=1 bash gcp/scripts/deploy-all.sh
 SKIP_BUILD=1 bash gcp/scripts/deploy-all.sh
 ```
 
-> El servicio Cloud Run del front se llama **`k8s-ui`** (antes `agent-ui`). Al
-> renombrarlo su URL pública cambia; Keycloak valida el `Origin` del navegador, y
-> el proxy nginx de `/realms` lo reescribe (ver troubleshooting más abajo). Si ya
-> existía `agent-ui` desplegado, bórralo con `gcloud run services delete`.
+> El servicio Cloud Run del front se llama **`front-ui`** (antes `k8s-ui`). Su
+> despliegue declarativo y su build viven en [`cloudrun/`](cloudrun/) (ver
+> [`cloudrun/README.md`](cloudrun/README.md)):
+> `PROJECT_ID=... bash gcp/cloudrun/deploy.sh`. Al cambiar el nombre su URL pública
+> cambia; Keycloak valida el `Origin` del navegador y el proxy nginx de `/realms` lo
+> reescribe (ver troubleshooting más abajo). Si existía `k8s-ui` o `agent-ui`
+> desplegado, bórralo con `gcloud run services delete`.
 
 O paso a paso (si ya publicaste las imágenes con `SKIP_BUILD=1` o a mano):
 
 ```bash
 bash gcp/scripts/02-deploy-gke.sh       # namespaces, RBAC, MCP, mcp-gateway, Keycloak, demo
-bash gcp/scripts/03-deploy-cloudrun.sh  # agente native + UI
+bash gcp/scripts/03-deploy-cloudrun.sh  # agente native + front-ui (config en gcp/cloudrun/)
 bash gcp/scripts/04-scheduler.sh        # snapshot-refresh cada minuto
 bash gcp/scripts/05-smoke.sh            # UI/KC 200, MCP gw interno, /query MISS→HIT, /knowledge
 ```
@@ -174,7 +181,7 @@ Qué **no** borra (a propósito):
 La versión manual (si solo quieres borrar una parte) sigue siendo válida:
 
 ```bash
-gcloud run services delete k8s-ui --region us-central1 --quiet
+gcloud run services delete front-ui --region us-central1 --quiet
 gcloud run services delete agent-ai-quarkus --region us-central1 --quiet
 gcloud container clusters delete jconf-demo --zone us-central1-a --quiet
 gcloud compute addresses delete mcp-gw-ip --region us-central1 --quiet
@@ -187,7 +194,7 @@ gcloud compute addresses delete keycloak-ip --region us-central1 --quiet
 - El agente no tiene permisos de Kubernetes: solo habla con el `mcp-gateway`
   interno, y son los MCP los que ejecutan con su ServiceAccount.
 - Coste: Standard zonal (control plane sin coste para el primer clúster) + 2 nodos e2-medium + Cloud Run min=0;
-  `k8s-ui` con min=1 para latencia de demo.
+  `front-ui` con min=1 para latencia de demo.
 
 ## Troubleshooting (encontrado en el despliegue real)
 
@@ -201,4 +208,4 @@ gcloud compute addresses delete keycloak-ip --region us-central1 --quiet
 | `Agent sin traceparent -> 401` en Cloud Run | GFE **inyecta** su propio `traceparent` | Esperado; el 400 se valida contra kind/GKE directo |
 | `ImagePullBackOff` del agente/UI | Imágenes no publicadas en Artifact Registry | Build/push de las imágenes (ver arriba) |
 | `PORT` reservado al desplegar la UI | Cloud Run inyecta `PORT` | No pasar `PORT` en `--set-env-vars` |
-| Login en la UI → `403 {"error":"Invalid origin"}` | Keycloak (hostname v2) valida el `Origin` del navegador (`https://k8s-ui…`) | El proxy nginx de `/realms/` reescribe `Origin` a `${KEYCLOAK_URL}` (host público de Keycloak) |
+| Login en la UI → `403 {"error":"Invalid origin"}` | Keycloak (hostname v2) valida el `Origin` del navegador (`https://front-ui…`) | El proxy nginx de `/realms/` reescribe `Origin` a `${KEYCLOAK_URL}` (host público de Keycloak) |

@@ -1,5 +1,5 @@
 # DENY ALL por defecto en experience-interface: el agente solo acepta tráfico
-# del front-gateway (policies allow-* de este namespace). El resto de pods del
+# del infra-gateway (policies allow-* de este namespace). El resto de pods del
 # clúster no lo alcanza, aunque consiga resolver su Service.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

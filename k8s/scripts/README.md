@@ -5,7 +5,7 @@ sin depender de Ingress. Son solo `.sh` (Git Bash o WSL en Windows).
 
 | Script | Destino | Puerto local → remoto |
 |---|---|---|
-| `port-forward-gateway.sh` | `svc/front-gateway-istio` (ns `front-apps`) | **9090** → 80 |
+| `port-forward-gateway.sh` | `svc/infra-gateway-istio` (ns `istio-ingress-infra`) | **9090** → 80 |
 | `port-forward-mcp-gateway.sh` | `svc/mcp-gateway-istio` (ns `mcp-system`) | **9091** → 8080 |
 | `port-forward-keycloak.sh` | `svc/keycloak` (ns `keycloak`) | **8090** → 8080 |
 | `port-forward-agent.sh` | `svc/agent-ai-quarkus` (ns `experience-interface`) | **8080** → 8080 |
@@ -75,22 +75,27 @@ cd k8s/scripts
 - **Postman**: colección `agent-ai-quarkus/postman/agent-direct.*` (su entorno ya
   apunta a `:9090`).
 - **No uses `:8080`** para esto: sin `x-jwt-payload` responde `401`.
-- Los `401/403` de autenticación los devuelve el sidecar (`text/plain`,
-  `RBAC: access denied`), no el `ErrorResponseDto` de la app.
+- Los `401/403` de autenticación los devuelve Envoy (JSON con forma de
+  `ErrorResponseDto` y mensaje genérico, ver `k8s/mesh/agent/envoyfilter-json-errors-agent.yaml`),
+  no la app.
 
-### 3) Aplicación front (UI)
+### 3) Aplicación front (`front-ui`)
 
-La SPA, `/jconfperu` y `/realms` salen por el **mismo** gateway, así que basta un
-port-forward:
+La SPA ya no se despliega en el clúster: vive en **Cloud Run**
+(`gcp/cloudrun/`). Para desarrollo local se usa su servidor de Vite, que hace proxy
+de `/jconfperu` y `/realms` al borde de kind en `localhost:9090`:
 
 ```bash
-cd k8s/scripts
-./port-forward-gateway.sh       # 9090
+# terminal 1 — borde de kind (agente + Keycloak)
+cd k8s/scripts && ./port-forward-gateway.sh       # 9090
+
+# terminal 2 — SPA en modo dev
+cd front-ui && npm install && npm run dev         # http://localhost:5173
 ```
 
-- Abre **http://localhost:9090/** y entra con `operator` / `jconf2026`
+- Abre **http://localhost:5173/** y entra con `operator` / `jconf2026`
   (también `developer` y `sre`).
-- No hace falta `:8090`: el navegador obtiene el token por `/realms` a través del
+- No hace falta `:8090`: el navegador obtiene el token por `/realms` a través de
   `:9090`.
 
 ## Puertos configurables
@@ -114,12 +119,12 @@ GATEWAY_PORT=19090   ./port-forward-gateway.sh
 | `KC_NAMESPACE` | `keycloak` | namespace de Keycloak |
 | `KC_PORT` | `8090` | puerto local de Keycloak |
 | `MCP_GW_PORT` | `9091` | puerto local del mcp-gateway |
-| `GATEWAY_PORT` | `9090` | puerto local del gateway de la UI |
+| `GATEWAY_PORT` | `9090` | puerto local del `infra-gateway` (borde) |
 
 ## URLs resultantes
 
-- **UI (Gateway):** `http://localhost:9090/`
-- Agente (Gateway, con malla): `http://localhost:9090/jconfperu/api/v1/agent-ai-quarkus/...`
+- **Front local (vite dev):** `http://localhost:5173/` → proxy a `:9090`
+- Agente (borde, con malla): `http://localhost:9090/jconfperu/api/v1/agent-ai-quarkus/...`
 - Agente (directo, sin malla): `http://localhost:8080/jconfperu/api/v1/agent-ai-quarkus/...` → `401` con la malla activa (solo para depurar)
 - Keycloak (directo): `http://localhost:8090/realms/jconf/protocol/openid-connect/token`
 - MCP (vía `mcp-gateway`): `http://localhost:9091/mcp/read` y `/mcp/write` (requieren `Authorization: Bearer <token>`)

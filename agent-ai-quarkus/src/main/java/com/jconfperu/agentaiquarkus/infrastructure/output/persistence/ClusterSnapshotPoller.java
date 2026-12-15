@@ -52,7 +52,7 @@ public class ClusterSnapshotPoller implements ClusterSnapshotPort {
                                  @ConfigProperty(name = "app.snapshot.enabled", defaultValue = "true")
                                  boolean enabled,
                                  @ConfigProperty(name = "app.snapshot.namespaces",
-                                         defaultValue = "apps,mcp-system,front-apps,keycloak")
+                                         defaultValue = "apps,mcp-system,experience-interface,keycloak")
                                  String namespacesCsv) {
         this.readClient = readClient;
         this.repository = repository;

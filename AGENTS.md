@@ -15,11 +15,11 @@ Kubernetes y guardrails de entrada/salida.
 | Ruta | Qué es | Reglas |
 |---|---|---|
 | `agent-ai-quarkus/` | Módulo Quarkus (Clean Architecture, memoria + RAG + guardrails) | No meter manifiestos k8s aquí; los documentos RAG van en `src/main/resources/documents/` |
-| `k8s-ui/` | SPA React + Vite (frontend de la demo) | Sin librerías de UI; routing lo hace el Gateway API |
-| `k8s/` | Manifiestos del clúster (`front-apps`, `experience-interface`, `mcp-system`, RBAC, MCP servers, `front-gateway`, `mcp-gateway`, `mesh`, NetworkPolicy, demo) | Un recurso por archivo |
+| `front-ui/` | SPA React + Vite (frontend de la demo; se despliega en Cloud Run) | Sin librerías de UI; el proxy same-origin lo define `gcp/cloudrun/front-ui/nginx.conf.template` |
+| `k8s/` | Manifiestos del clúster (`istio-ingress-infra`, `experience-interface`, `mcp-system`, RBAC, MCP servers, `infra-gateway`, `mcp-gateway`, `mesh`, NetworkPolicy, demo) | Un recurso por archivo |
 | `keycloak/` | Realm `jconf` (JSON de preconfiguración) | Reutilizar el Keycloak existente (namespace `keycloak`); no crear otro |
 | `docs/` | Diagramas Mermaid (inline en los `.md`) + Markdown | Mantener al día al cambiar la arquitectura |
-| `gcp/` | Infra GCP (GKE Standard (zonal), Cloud Run, Secret Manager, Scheduler, scripts de despliegue) | No mezclar con `k8s/` (kind) |
+| `gcp/` | Infra GCP (GKE Standard (zonal), Cloud Run, Secret Manager, Scheduler, scripts de despliegue); la config Cloud Run del front vive en `gcp/cloudrun/` | No mezclar con `k8s/` (kind) |
 
 ## Reglas de idioma
 
@@ -35,6 +35,9 @@ Kubernetes y guardrails de entrada/salida.
 - `GenericResponseDto<T>` para toda respuesta de éxito y `ErrorResponseDto` para
   todo error (construido por los exception mappers).
 - Header `traceparent` (W3C) obligatorio en toda ruta de negocio: sin él → `400`.
+- **Front**: `front-ui` (SPA React) se despliega en **Cloud Run**; toda su config
+  (Dockerfile, nginx same-origin, service.yaml, deploy.sh) vive en `gcp/cloudrun/`.
+  En kind no hay frontend: el borde es `k8s/infra-gateway/` (ns `istio-ingress-infra`).
 - Seguridad del lado del servidor con `@RolesAllowed`; los roles llegan en
   `realm_access/roles` del JWT de Keycloak (realm `jconf`).
   **Excepción (PoC de kind)**: en `experience-interface` y `mcp-system` la
@@ -55,8 +58,8 @@ Kubernetes y guardrails de entrada/salida.
 ## Comandos habituales
 
 ```bash
-# Clúster (namespaces: mcp-system, experience-interface, front-apps)
-kubectl --context kind-k8s-demos-cluster apply -f k8s/namespace.yaml -f k8s/experience-interface/namespace.yaml -f k8s/frontend/namespace.yaml
+# Clúster (namespaces: istio-ingress-infra, mcp-system, experience-interface)
+kubectl --context kind-k8s-demos-cluster apply -f k8s/namespace.yaml -f k8s/experience-interface/namespace.yaml -f k8s/infra-gateway/namespace.yaml
 kubectl --context kind-k8s-demos-cluster apply -f k8s/rbac -f k8s/mcp-read -f k8s/mcp-write
 
 # Keycloak (ver keycloak/README.md)
@@ -67,8 +70,8 @@ kubectl --context kind-k8s-demos-cluster -n experience-interface create secret g
 kubectl --context kind-k8s-demos-cluster -n experience-interface create secret generic neon-db --from-literal=DB_URL=... --from-literal=DB_USER=... --from-literal=DB_PASSWORD=...
 kubectl --context kind-k8s-demos-cluster -n experience-interface create secret generic keycloak-service-client --from-literal=CLIENT_SECRET=...
 
-# Gateways: routing MCP + routing de la UI
-kubectl --context kind-k8s-demos-cluster apply -f k8s/mcp-gateway -f k8s/front-gateway
+# Gateways: routing MCP + borde del demo (infra-gateway, ns istio-ingress-infra)
+kubectl --context kind-k8s-demos-cluster apply -f k8s/mcp-gateway -f k8s/infra-gateway
 
 # Mesh: sidecars (2/2) en ambos namespaces + políticas Istio + STRICT global
 k8s/scripts/enable-mesh-mcp.sh
@@ -83,19 +86,12 @@ docker build -t agent-ai-quarkus:latest .
 kind load docker-image agent-ai-quarkus:latest --name k8s-demos-cluster
 kubectl --context kind-k8s-demos-cluster apply -f k8s/experience-interface/
 
-# UI: build e imagen en kind
-cd k8s-ui && npm install && npm run build
-docker build -t k8s-ui:latest .
-kind load docker-image k8s-ui:latest --name k8s-demos-cluster
+# Front en Cloud Run (config y deploy en gcp/cloudrun/)
+PROJECT_ID=... bash gcp/cloudrun/deploy.sh
+# Front en dev local (vite proxy a :9090)
+cd front-ui && npm install && npm run dev
 
-# Front + Gateway API (namespace front-apps)
-kubectl --context kind-k8s-demos-cluster apply -f k8s/frontend/namespace.yaml
-kubectl --context kind-k8s-demos-cluster apply -f k8s/frontend/deployment.yaml -f k8s/frontend/service.yaml
-kubectl --context kind-k8s-demos-cluster apply -f k8s/front-gateway/gateway.yaml
-kubectl --context kind-k8s-demos-cluster apply -f k8s/front-gateway/referencegrant-agent.yaml -f k8s/front-gateway/referencegrant-keycloak.yaml
-kubectl --context kind-k8s-demos-cluster apply -f k8s/front-gateway/httproute-ui.yaml -f k8s/front-gateway/httproute-api.yaml -f k8s/front-gateway/httproute-keycloak.yaml
-
-# Acceso único por Gateway (UI + /jconfperu + /realms en localhost:9090)
+# Acceso por el borde infra-gateway (/jconfperu + /realms en localhost:9090)
 cd k8s/scripts && ./port-forward-gateway.sh
 ./port-forward-keycloak.sh
 # MCP gateway en localhost:9091 (único camino a los MCP servers)
@@ -130,4 +126,6 @@ Los diagramas Mermaid viven **inline** en `docs/architecture.md`,
 11. El agente **no** valida el JWT: token inválido → `401` de Envoy y la petición
     no aparece en los logs de la app (`[START] - REQUEST`).
 12. Aislamiento: **default deny** en ambos namespaces; solo se permite
-    `front-gateway`→agente, agente→`mcp-gateway` y `mcp-gateway`→MCP servers.
+    `infra-gateway` (ns `istio-ingress-infra`)→agente, agente→`mcp-gateway` y
+    `mcp-gateway`→MCP servers. El `infra-gateway` es el único borde del clúster
+    hacia `experience-interface` (el front `front-ui` vive en Cloud Run).

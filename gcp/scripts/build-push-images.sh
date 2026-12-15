@@ -52,9 +52,10 @@ if $builds_agent; then
 fi
 
 if $builds_ui; then
-  echo "==> UI (React + nginx, multi-stage)"
-  docker build -f k8s-ui/Dockerfile.cloudrun -t "${PREFIX}/k8s-ui:${TAG}" k8s-ui
-  push "${PREFIX}/k8s-ui:${TAG}"
+  echo "==> front-ui (React + nginx, multi-stage; config en gcp/cloudrun/front-ui)"
+  # Contexto = raíz del repo: el Dockerfile copia el template de nginx de gcp/cloudrun/front-ui.
+  docker build -f gcp/cloudrun/front-ui/Dockerfile -t "${PREFIX}/front-ui:${TAG}" .
+  push "${PREFIX}/front-ui:${TAG}"
 fi
 
 echo "Imágenes publicadas en ${PREFIX} (tag ${TAG})"

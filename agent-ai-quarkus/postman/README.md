@@ -12,14 +12,14 @@ internamente, así que un `/query` correcto demuestra de paso el camino
 agente → `mcp-gateway` → `k8s-mcp-read`.
 
 - **Root path:** `/jconfperu/api/v1/agent-ai-quarkus`
-- **Entrada:** `:9090` (front-gateway), **no** `:8080`
+- **Entrada:** `:9090` (infra-gateway), **no** `:8080`
 - **Variables:** `baseUrl = http://localhost:9090/jconfperu/api/v1/agent-ai-quarkus`
 
 ### Requisitos
 
 ```bash
-# gateway de la UI (único camino al agente cuando la malla está activa)
-kubectl --context kind-k8s-demos-cluster -n front-apps port-forward svc/front-gateway-istio 9090:80
+# borde del demo (único camino al agente cuando la malla está activa)
+kubectl --context kind-k8s-demos-cluster -n istio-ingress-infra port-forward svc/infra-gateway-istio 9090:80
 
 # Keycloak para los tokens (obligatorio)
 kubectl --context kind-k8s-demos-cluster -n keycloak port-forward svc/keycloak 8090:8080

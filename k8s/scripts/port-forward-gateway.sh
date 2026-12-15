@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Port-forward del Gateway API del demo (Istio) al puerto local 9090.
-# Un único punto de entrada: UI (/), agente (/jconfperu) y Keycloak (/realms).
+# Port-forward del borde del demo (Gateway API / infra-gateway) al puerto local 9090.
+# Expone el agente (/jconfperu) y Keycloak (/realms). La SPA (front-ui) vive en
+# Cloud Run; en dev local usa este port-forward de su vite proxy.
 #
 # Uso:
 #   ./port-forward-gateway.sh
@@ -10,9 +11,9 @@
 set -euo pipefail
 
 KCTX="${KCTX:-kind-k8s-demos-cluster}"
-NAMESPACE="${GATEWAY_NAMESPACE:-front-apps}"
-SERVICE="${GATEWAY_SERVICE:-front-gateway-istio}"
-LOCAL_PORT="${GATEWAY_PORT:-8080}"
+NAMESPACE="${GATEWAY_NAMESPACE:-istio-ingress-infra}"
+SERVICE="${GATEWAY_SERVICE:-infra-gateway-istio}"
+LOCAL_PORT="${GATEWAY_PORT:-9090}"
 REMOTE_PORT="${REMOTE_PORT:-80}"
 
 command -v kubectl >/dev/null 2>&1 || {
@@ -40,7 +41,6 @@ if is_port_busy "${LOCAL_PORT}"; then
 fi
 
 echo "Port-forward ${SERVICE} ${LOCAL_PORT} -> ${REMOTE_PORT} (contexto ${KCTX}, ns ${NAMESPACE})"
-echo "UI       : http://localhost:${LOCAL_PORT}/"
 echo "Agente   : http://localhost:${LOCAL_PORT}/jconfperu/api/v1/agent-ai-quarkus"
 echo "Keycloak : http://localhost:${LOCAL_PORT}/realms/jconf"
 echo "Ctrl+C para detener."

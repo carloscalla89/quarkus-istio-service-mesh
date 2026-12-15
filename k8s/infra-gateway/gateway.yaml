@@ -1,0 +1,16 @@
+# Gateway API: borde del demo, implementado por Istio (GatewayClass "istio").
+# Istio crea el Deployment/Service "infra-gateway-istio" en este namespace.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: infra-gateway
+  namespace: istio-ingress-infra
+spec:
+  gatewayClassName: istio
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same

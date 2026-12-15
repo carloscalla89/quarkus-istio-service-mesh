@@ -2,7 +2,8 @@
 
 El mismo sistema del repo, desplegado en Google Cloud como **híbrido**:
 
-- **Cloud Run**: `k8s-ui` (nginx + proxy) y `agent-ai-quarkus` (native, min=0).
+- **Cloud Run**: `front-ui` (nginx + proxy) y `agent-ai-quarkus` (native, min=0).
+  Toda su configuración de despliegue vive en [`../gcp/cloudrun/`](../gcp/cloudrun/).
 - **GKE Standard (zonal)**: `mcp-gateway` (Application LB **interno**, GKE Gateway
   API), los MCP servers (ClusterIP), Keycloak y los pods de demo.
 - **Neon**: `conversational` (memoria/caché/RAG) y `keycloak-db`.
@@ -20,7 +21,7 @@ flowchart LR
 
     subgraph GCP["Google Cloud · proyecto"]
         subgraph CR["Cloud Run"]
-            UI["k8s-ui<br/>nginx"]
+            UI["front-ui<br/>nginx"]
             Agent["agent-ai-quarkus<br/>native"]
         end
         subgraph GKE["GKE Standard"]
@@ -82,7 +83,7 @@ Neon x2, Scheduler y Secret Manager.
 %%{init: {"flowchart": {"wrappingWidth": 240, "htmlLabels": true}}}%%
 flowchart TB
     Browser["Navegador"]
-    UI["k8s-ui<br/>Cloud Run · nginx"]
+    UI["front-ui<br/>Cloud Run · nginx"]
     Agent["agent-ai-quarkus<br/>Cloud Run · native<br/>/query · /operate · /knowledge"]
     KC["Keycloak<br/>GKE · realm jconf<br/>+ Neon keycloak-db"]
     SM["Secret Manager"]
@@ -177,6 +178,6 @@ flowchart TB
 | 401/403 del borde | Envoy (`EnvoyFilter`): JSON con forma de `ErrorResponseDto` y mensaje genérico | App (`@RolesAllowed` + mappers): `ErrorResponseDto` |
 | MCP | Sin auth en el pod; solo el gateway llega (NetworkPolicy) | Sin auth en el pod; solo desde la VPC (LB interno) |
 | Keycloak | PVC local | Deployment + Neon `keycloak-db` |
-| Front | Pod nginx + Gateway | Cloud Run nginx + proxy same-origin |
+| Front | Sin front en el clúster: `front-ui` en Cloud Run (dev local con vite) | Cloud Run `front-ui` (nginx + proxy same-origin); config en `gcp/cloudrun/` |
 | Snapshot | `@Scheduled` en el pod | Scheduler → endpoint interno |
 | Secretos | k8s Secrets | Secret Manager |

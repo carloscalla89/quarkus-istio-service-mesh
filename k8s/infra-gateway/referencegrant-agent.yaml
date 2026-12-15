@@ -1,15 +1,15 @@
-# Autoriza a los HTTPRoute de front-apps a usar el Service del agente
+# Autoriza a los HTTPRoute de istio-ingress-infra a usar el Service del agente
 # (backendRef cross-namespace). Vive en el namespace del backend.
 apiVersion: gateway.networking.k8s.io/v1
 kind: ReferenceGrant
 metadata:
-  name: allow-front-apps-routes
+  name: allow-infra-gateway-routes
   namespace: experience-interface
 spec:
   from:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
-      namespace: front-apps
+      namespace: istio-ingress-infra
   to:
     - group: ""
       kind: Service

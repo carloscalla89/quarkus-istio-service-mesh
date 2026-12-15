@@ -65,6 +65,7 @@ respalda.
 ## Acto 7 — Cierre
 
 22. **Resumen**: MCP + memoria + RAG + guardrails sobre Clean Architecture.
-23. **Operación**: todo en kind, Gateway API, secretos fuera del repo.
+23. **Operación**: clúster local en kind con `infra-gateway` (Gateway API),
+    front `front-ui` en Cloud Run (`gcp/cloudrun/`), secretos fuera del repo.
 24. **Siguientes pasos**: PKCE en el navegador, RBAC por namespace, métricas/Otel,
     evaluación del corpus y del agente.

@@ -71,7 +71,7 @@ Todos requieren `traceparent`: sin él → `400`. Los guardrails de entrada → 
 | `app.chat-memory.window-size` | `10` | mensajes por conversación |
 | `app.response-cache.ttl-seconds` | `60` | TTL del cache de respuestas |
 | `app.snapshot.refresh-interval` | `15s` | refresco del snapshot (MCP → BD) |
-| `app.snapshot.namespaces` | `apps,mcp-system,front-apps,experience-interface,keycloak,default` | namespaces incluidos |
+| `app.snapshot.namespaces` | `apps,mcp-system,experience-interface,keycloak,default` | namespaces incluidos |
 
 > Los clientes MCP fijan `protocol-version=2025-11-25` (`kubernetes-mcp-server`
 > no soporta `2026-07-28`).
@@ -131,7 +131,7 @@ mvn quarkus:dev                    # perfil dev (Dev Services levanta PostgreSQL
 ## Validación manual
 
 No hay tests automáticos. Se valida con la colección Postman en `postman/`
-(entorno `agent-ai-quarkus-jconfperu-env`) y con la UI (`k8s-ui`): memoria
+(entorno `agent-ai-quarkus-jconfperu-env`) y con la UI (`front-ui`, Cloud Run): memoria
 (turnos con el mismo `conversationId`), RAG (`/knowledge`) y guardrails (422).
 
 - `postman/agent-direct.*` → **nivel 1**: agente directo por `:8080` (sin UI).

@@ -1,0 +1,47 @@
+# Cloud Run (Knative) para el front: SPA React servida por nginx, con proxy
+# same-origin a /jconfperu (agente) y /realms (Keycloak).
+# Los placeholders @...@ los sustituye gcp/cloudrun/deploy.sh:
+#   gcloud run services replace gcp/cloudrun/front-ui/service.yaml
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: front-ui
+  labels:
+    cloud.googleapis.com/location: "@REGION@"
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "1"
+        autoscaling.knative.dev/maxScale: "5"
+    spec:
+      containerConcurrency: 80
+      timeoutSeconds: 300
+      containers:
+        - name: front-ui
+          image: "@IMAGE@"
+          ports:
+            - name: http1
+              containerPort: 8080
+          env:
+            # No definir PORT aquí: Cloud Run lo inyecta y el nginx lo usa.
+            - name: AGENT_URL
+              value: "@AGENT_URL@"
+            - name: KEYCLOAK_URL
+              value: "@KEYCLOAK_URL@"
+          resources:
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          startupProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 2
+            failureThreshold: 15
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 30

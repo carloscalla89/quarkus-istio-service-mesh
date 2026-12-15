@@ -5,7 +5,7 @@ borde; aquí la validación ocurre **en el sidecar del pod destino**:
 
 ```
                         ┌─ experience-interface ─────────────────────────┐
-UI :9090 / Postman ──► front-gateway (Envoy) ──mTLS──► agente [2/2]
+:9090 (front-ui dev / Postman) ──► infra-gateway (Envoy) ──mTLS──► agente [2/2]
                         │                              jwt_authn + rbac  │
                         │    agente ──HTTP+JWT──► mcp-gateway (Envoy)    │
                         └───────────────────────────────────────────────┘
@@ -25,7 +25,7 @@ la malla (JWKS y token endpoint en texto plano dentro del clúster).
 |---|---|---|
 | `meshwide/peerauthentication-mtls-strict.yaml` | `istio-system` | `STRICT` para **toda** la malla: sin mTLS no se entra |
 | `agent/requestauthentication-agent.yaml` | `experience-interface` | el sidecar del agente valida el JWT y publica el payload en `x-jwt-payload` |
-| `agent/authorizationpolicy-agent.yaml` | `experience-interface` | solo el principal `sa/front-gateway-istio` + rol por path (sustituye a los `@RolesAllowed`) |
+| `agent/authorizationpolicy-agent.yaml` | `experience-interface` | solo el principal `sa/infra-gateway-istio` (ns `istio-ingress-infra`) + rol por path (sustituye a los `@RolesAllowed`) |
 | `agent/envoyfilter-json-errors-agent.yaml` | `experience-interface` | 401/403 como JSON con forma de `ErrorResponseDto` |
 | `agent/telemetry-agent-accesslog.yaml` | `experience-interface` | access log del sidecar: prueba de quién rechazó la petición |
 | `mcp-gateway/requestauthentication-keycloak.yaml` | `mcp-system` | el gateway valida firma e `iss` del realm `jconf` |
@@ -37,7 +37,9 @@ la malla (JWKS y token endpoint en texto plano dentro del clúster).
 
 Las NetworkPolicy viven en `k8s/networkpolicy/` (son de red/CNI, no de Istio):
 default-deny en `mcp-system` y `experience-interface` + allowlist explícita
-(gateway → MCP, agente → gateway, front-gateway → agente).
+(gateway → MCP, agente → gateway, infra-gateway → agente). El borde
+`infra-gateway` vive en el namespace `istio-ingress-infra` (`k8s/infra-gateway/`) y
+su principal mTLS es `cluster.local/ns/istio-ingress-infra/sa/infra-gateway-istio`.
 
 ## Aplicar
 
@@ -71,7 +73,7 @@ Los pods del MCP y el agente usan **native sidecar** (initContainer con
 | sin token al agente (`:9090`) | `403` de Envoy (JSON) |
 | `developer` → `/operate` | `403` JSON del sidecar (mensaje genérico) |
 | `/query` y `/operate` del agente | `200`, `agent=read` / `agent=write` |
-| probes de los 4 pods (agente + 2 MCP + los de la UI) | `2/2` / `1/1` ready, sin reinicios |
+| probes de los pods (agente + 2 MCP; `infra-gateway-istio` es 1/1 sin sidecar) | `2/2` / `1/1` ready, sin reinicios |
 
 Cómo reproducir la demo de las tres capas (abriendo la red solo un momento):
 
@@ -138,7 +140,7 @@ En la app se quitó `@RolesAllowed` y se deshabilitó SmallRye JWT
 > **El port-forward no sirve para esta PoC**: `kubectl port-forward` conecta por
 > **loopback dentro del pod**, y el sidecar no intercepta loopback. La petición
 > llega a la app sin `x-jwt-payload` → `401`. El camino válido es el
-> `front-gateway` (`:9090/jconfperu/...`).
+> `infra-gateway` (`:9090/jconfperu/...`).
 
 ## Límites conocidos
 
@@ -164,7 +166,7 @@ En la app se quitó `@RolesAllowed` y se deshabilitó SmallRye JWT
   JWKS en texto plano dentro del clúster. Es la excepción documentada al "todo
   mTLS"; en la nube, TLS.
 - **Gateways de larga vida**: tras inyectar sidecars, un `mcp-gateway` o
-  `front-gateway` con días de antigüedad puede fallar con `503 upstream connect
+  `infra-gateway` con días de antigüedad puede fallar con `503 upstream connect
   error ... reset reason: connection termination` (certificados/config viejos).
   Se arregla con `kubectl rollout restart deploy/<gateway>-istio`.
 - **`istioctl` local 1.22 vs control plane 1.31**: `proxy-config` funciona;

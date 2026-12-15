@@ -1,6 +1,6 @@
 # AuthZ del agente en el sidecar: sustituye a los @RolesAllowed del codigo.
 # El microservicio ya no decide permisos; aqui se exige que el trafico venga del
-# front-gateway (principal mTLS) con token valido (requestPrincipals) y el rol
+# infra-gateway (principal mTLS) con token valido (requestPrincipals) y el rol
 # del realm por path.
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -17,7 +17,7 @@ spec:
     - from:
         - source:
             principals:
-              - cluster.local/ns/front-apps/sa/front-gateway-istio
+              - cluster.local/ns/istio-ingress-infra/sa/infra-gateway-istio
             requestPrincipals: ["*"]
       to:
         - operation:
@@ -31,7 +31,7 @@ spec:
     - from:
         - source:
             principals:
-              - cluster.local/ns/front-apps/sa/front-gateway-istio
+              - cluster.local/ns/istio-ingress-infra/sa/infra-gateway-istio
             requestPrincipals: ["*"]
       to:
         - operation:

@@ -1,13 +1,15 @@
 # Diagrama de arquitectura de software
 
-Vista de contexto y contenedores: una SPA React y Postman consumen un agente
-Quarkus (Gemini) que opera el clúster a través de dos servidores MCP, recuerda las
-conversaciones en PostgreSQL (Neon), responde con RAG, cachea respuestas y mantiene
-un snapshot del clúster alimentado por MCP. El tráfico del navegador entra por un
-**Gateway API (Istio)** en `front-apps`, y el tráfico MCP pasa por un segundo
-gateway dedicado (`mcp-gateway`, `mcp-system`) que valida el JWT y el rol por ruta.
-Los workloads de `experience-interface` y `mcp-system` corren con **sidecar (malla)**:
-la autenticación del JWT y los roles por ruta se resuelven en infraestructura, y los
+Vista de contexto y contenedores: una SPA React (`front-ui`, desplegada en **Cloud
+Run** con nginx como proxy same-origin) y Postman consumen un agente Quarkus (Gemini)
+que opera el clúster a través de dos servidores MCP, recuerda las conversaciones en
+PostgreSQL (Neon), responde con RAG, cachea respuestas y mantiene un snapshot del
+clúster alimentado por MCP. En kind el borde del demo es un **Gateway API (Istio)**,
+`infra-gateway` en el namespace `istio-ingress-infra`, que expone el agente
+(`/jconfperu`) y Keycloak (`/realms`); el tráfico MCP pasa por un segundo gateway
+dedicado (`mcp-gateway`, `mcp-system`) que valida el JWT y el rol por ruta. Los
+workloads de `experience-interface` y `mcp-system` corren con **sidecar (malla)**: la
+autenticación del JWT y los roles por ruta se resuelven en infraestructura, y los
 rechazos `401/403` salen como `ErrorResponseDto` con mensaje genérico. Todo el
 este-oeste entre namespaces está en **default deny** (NetworkPolicy + AP).
 
@@ -16,11 +18,14 @@ este-oeste entre namespaces está en **default deny** (NetworkPolicy + AP).
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 260, "htmlLabels": true}}}%%
 flowchart TB
-    Dev["Operador / Navegador"]
+    Dev["Operador / Navegador / Postman"]
 
-    subgraph FA["front-apps"]
-        GW["front-gateway (Istio)<br/>:80 · / · /jconfperu · /realms"]
-        UI["k8s-ui<br/>React SPA"]
+    subgraph CR["Cloud Run · front"]
+        UI["front-ui<br/>React SPA + nginx<br/>proxy same-origin"]
+    end
+
+    subgraph IG["istio-ingress-infra"]
+        GW["infra-gateway (Istio)<br/>:80 · /jconfperu · /realms"]
     end
 
     subgraph EI["experience-interface · sidecar 2/2"]
@@ -39,8 +44,10 @@ flowchart TB
     API["Kubernetes API Server"]
     RBAC["RBAC<br/>mcp-view · mcp-editor"]
 
-    Dev -->|"localhost:9090"| GW
-    GW -->|"/"| UI
+    Dev -->|"https://front-ui…run.app"| UI
+    UI -->|"/jconfperu"| GW
+    UI -->|"/realms"| KC
+    Dev -.->|":9090 · port-forward / Postman"| GW
     GW -->|"/jconfperu"| Agent
     GW -->|"/realms"| KC
     Agent -->|"API key"| Gemini
@@ -75,14 +82,19 @@ flowchart TB
     class Neon data
     class API,RBAC cluster
 
-    style FA fill:#FFF6EA,stroke:#F89820,stroke-width:1.5px,color:#0B0F28
+    style CR fill:#FFF6EA,stroke:#F89820,stroke-width:1.5px,color:#0B0F28
+    style IG fill:#F4F5FA,stroke:#8A93B2,stroke-width:1.5px,color:#0B0F28
     style EI fill:#FBE0E6,stroke:#DD0A37,stroke-width:1.5px,color:#0B0F28
     style MS fill:#EAF6FB,stroke:#2F7FB5,stroke-width:1.5px,color:#0B0F28
 ```
 
 Notas de la vista:
 
-- **JWT en la malla**: el `front-gateway` solo enruta; la validación de firma/`iss` y
+- **Front fuera del clúster**: `front-ui` se despliega en **Cloud Run**
+  (`gcp/cloudrun/`): nginx sirve la SPA y hace proxy same-origin de `/jconfperu` al
+  agente (`AGENT_URL`) y de `/realms` a Keycloak (`KEYCLOAK_URL`). En kind no hay
+  frontend; el borde es `infra-gateway` (`istio-ingress-infra`).
+- **JWT en la malla**: el `infra-gateway` solo enruta; la validación de firma/`iss` y
   los roles por path la hacen el sidecar del agente (`RequestAuthentication` +
   `AuthorizationPolicy`) y el `mcp-gateway` (borde del plano MCP).
 - **401/403**: los produce Envoy (no la app) y salen con el mismo JSON que el
@@ -105,11 +117,10 @@ flowchart LR
 
     subgraph CLUSTER["kind · k8s-demos-cluster · Istio service mesh · PeerAuthentication STRICT · EnvoyFilter 401/403 JSON"]
         direction LR
-        subgraph NFA["front-apps"]
+        subgraph NIG["istio-ingress-infra"]
             direction TB
-            AGW["front-gateway-istio<br/>Envoy Gateway API · :80"]
-            AUI["k8s-ui<br/>nginx · :80"]
-            POL_FA["Gateway API<br/>routing north-south"]
+            AGW["infra-gateway-istio<br/>Envoy Gateway API · :80"]
+            POL_IG["Gateway infra-gateway<br/>routing norte-sur (/jconfperu · /realms)"]
         end
         subgraph NEI["experience-interface"]
             direction TB
@@ -130,8 +141,7 @@ flowchart LR
         end
     end
 
-    Browser -->|":9090 port-forward"| AGW
-    AGW -->|"/ · SPA"| AUI
+    Browser -->|":9090 port-forward (dev / Postman)"| AGW
     AGW -->|"/jconfperu · mTLS"| AGT
     AGW -->|"/realms"| KC
     AGT -->|"Bearer JWT"| MGW
@@ -147,14 +157,13 @@ flowchart LR
 
     class Browser entry
     class AGW,MGW front
-    class AUI data
     class AGT core
     class KC auth
     class SREAD,SWRITE data
-    class POL_FA,POL_EI,POL_MS,POL_KC pol
+    class POL_IG,POL_EI,POL_MS,POL_KC pol
 
     style CLUSTER fill:#EAF6FB,stroke:#2F7FB5,stroke-width:1.5px,color:#0B0F28
-    style NFA fill:#FFF6EA,stroke:#F89820,stroke-width:1.5px,color:#0B0F28
+    style NIG fill:#F4F5FA,stroke:#8A93B2,stroke-width:1.5px,color:#0B0F28
     style NEI fill:#FBE0E6,stroke:#DD0A37,stroke-width:1.5px,color:#0B0F28
     style NSM fill:#EAF6FB,stroke:#2F7FB5,stroke-width:1.5px,color:#0B0F28
     style NKEY fill:#DEF6F0,stroke:#2BB39B,stroke-width:1.5px,color:#0B0F28
@@ -165,33 +174,40 @@ flowchart LR
 > mTLS + rol por path) y `NetworkPolicy` (default deny + allowlist). El borde del
 > clúster resume lo global: **Istio service mesh**, `PeerAuthentication STRICT`
 > (mTLS en todos los sidecars) y `EnvoyFilter` con los `401/403` en JSON. El flujo
-> `front-gateway → agente → mcp-gateway → MCP` es el único permitido; Keycloak queda
-> fuera de la malla (excepción documentada para JWKS y `/realms`).
+> `infra-gateway → agente → mcp-gateway → MCP` es el único permitido; Keycloak queda
+> fuera de la malla (excepción documentada para JWKS y `/realms`). La SPA `front-ui`
+> no está en el clúster: corre en Cloud Run y consume el borde (`/jconfperu` y
+> `/realms`) o el agente de Cloud Run en el despliegue GCP.
 
 | Namespace | Workloads | Transversal |
 |---|---|---|
-| `front-apps` | `front-gateway-istio` (Envoy), `k8s-ui` | `ReferenceGrant` hacia el agente y Keycloak |
-| `experience-interface` | `agent-ai-quarkus` (2/2) | `RequestAuthentication` + `AuthorizationPolicy` (solo `sa/front-gateway-istio`), `Telemetry`, `EnvoyFilter` 401/403 JSON, default-deny |
+| `istio-ingress-infra` | `infra-gateway-istio` (Envoy Gateway API) | `Gateway infra-gateway` + HTTPRoutes; `ReferenceGrant` en `experience-interface` y `keycloak` |
+| `experience-interface` | `agent-ai-quarkus` (2/2) | `RequestAuthentication` + `AuthorizationPolicy` (solo `sa/infra-gateway-istio`), `Telemetry`, `EnvoyFilter` 401/403 JSON, default-deny |
 | `mcp-system` | `mcp-gateway-istio` (Envoy), `k8s-mcp-read` (2/2), `k8s-mcp-write` (2/2) | `RequestAuthentication`, `AuthorizationPolicy`, `DestinationRule ISTIO_MUTUAL`, `EnvoyFilter` 401/403 JSON, default-deny |
 | `istio-system` | `istiod` | `PeerAuthentication STRICT` (malla completa) |
 | `keycloak` | `keycloak` + Neon `keycloak-db` | fuera de la malla (JWKS en texto plano dentro del clúster) |
 | `apps` | pods de demo (`CrashLoopBackOff`, `OOMKilled`, `Pending`, …) | diagnóstico del agente vía API server |
 
-## Routing del Gateway API
+## Routing del Gateway API (`infra-gateway`)
 
 | Path | Backend | Namespace | Nota |
 |---|---|---|---|
 | `/jconfperu/*` | `agent-ai-quarkus:8080` | `experience-interface` | `ReferenceGrant` cross-namespace |
 | `/realms/*` | `keycloak:8080` | `keycloak` | sin rewrite: Keycloak sirve en `/realms/...` |
-| `/*` | `k8s-ui:80` | `front-apps` | SPA (nginx estático) |
 
-En kind el `svc/front-gateway-istio` queda con `ExternalIP` `<pending>`; el acceso
-es por port-forward (`k8s/scripts/port-forward-gateway.sh`, local `:9090`).
+El `Gateway` (`infra-gateway`) y sus `HTTPRoute` viven en `istio-ingress-infra`. En
+kind el `svc/infra-gateway-istio` queda con `ExternalIP` `<pending>`; el acceso es por
+port-forward (`k8s/scripts/port-forward-gateway.sh`, local `:9090`).
+
+El front (`front-ui`) tiene su propio routing en Cloud Run
+(`gcp/cloudrun/front-ui/nginx.conf.template`): nginx sirve la SPA y hace proxy
+same-origin de `/jconfperu` a `AGENT_URL` y de `/realms` a `KEYCLOAK_URL` (con
+reescritura de `Origin`). Detalle en [`gcp-architecture.md`](gcp-architecture.md).
 
 ### mcp-gateway (plano de datos MCP)
 
-Gateway independiente en `mcp-system` (`:8080`), separado del de la UI para que las
-políticas JWT no afecten a `/jconfperu` ni a `/realms`. Sus HTTPRoute viven en el
+Gateway independiente en `mcp-system` (`:8080`), separado de `infra-gateway` para que
+las políticas JWT no afecten a `/jconfperu` ni a `/realms`. Sus HTTPRoute viven en el
 mismo namespace que los backends, así que no necesitan `ReferenceGrant`.
 
 | Path | Backend | Auth |
@@ -227,12 +243,12 @@ sidecar (native sidecar, `2/2`) y ambos namespaces están etiquetados con
 - `RequestAuthentication` por pod: el sidecar revalida firma e `iss` del JWT.
 - `AuthorizationPolicy` por pod: en los MCP solo el **principal** del gateway
   (`cluster.local/ns/mcp-system/sa/mcp-gateway-istio`); en el agente solo el del
-  front (`cluster.local/ns/front-apps/sa/front-gateway-istio`), ambos con el rol
-  del realm.
+  borde (`cluster.local/ns/istio-ingress-infra/sa/infra-gateway-istio`), ambos con
+  el rol del realm.
 - `DestinationRule` `ISTIO_MUTUAL` hacia los MCP servers.
 
 Además, `k8s/networkpolicy/` aplica **default deny** en ambos namespaces con una
-allowlist mínima (`front-gateway`→agente, agente→`mcp-gateway`, `mcp-gateway`→MCP).
+allowlist mínima (`infra-gateway`→agente, agente→`mcp-gateway`, `mcp-gateway`→MCP).
 Resultado: texto plano entre pods → `connection reset`; tráfico de otra identidad →
 denegado. Detalle y receta de demostración en `k8s/mesh/README.md`.
 
@@ -240,8 +256,9 @@ La **identidad** del usuario también se valida en el sidecar
 (`mesh/agent/requestauthentication-agent.yaml`): el microservicio no verifica la
 firma ni decide roles (`@RolesAllowed` eliminado, SmallRye JWT deshabilitado). El
 sidecar publica el payload verificado en `x-jwt-payload`. Por eso el agente **solo
-es alcanzable a través del gateway** (`:9090`): el `port-forward` conecta por
-loopback dentro del pod y el sidecar no intercepta loopback.
+es alcanzable a través del `infra-gateway`** (`:9090` por port-forward): el
+`port-forward` directo al pod conecta por loopback dentro del pod y el sidecar no
+intercepta loopback.
 
 ## Endpoints del agente
 
@@ -285,8 +302,8 @@ así que **las consultas repetidas de estado no repiten la llamada MCP**.
 | 0 | Guardrails de entrada | `RequestGuard`: prompt injection, tamaño, intención destructiva → **422** |
 | 1 | **JWT en la malla (agente)** | sidecar: `jwt_authn` valida firma/`iss` y `AuthorizationPolicy` exige el rol por path; la app **no** valida ni autoriza |
 | 2 | **MCP gateway (borde)** | Envoy: `RequestAuthentication` + `AuthorizationPolicy` por path y rol → 401/403 |
-| 3 | **Mesh en el destino** | sidecar: `jwt_authn` + `rbac` por **principal** (`sa/mcp-gateway-istio`, `sa/front-gateway-istio`), `PeerAuthentication STRICT` global |
-| 4 | **Aislamiento de red** | `NetworkPolicy` **default deny** en `experience-interface` y `mcp-system` + allowlist (`front-gateway`→agente, agente→gateway, gateway→MCP 9001/9002) |
+| 3 | **Mesh en el destino** | sidecar: `jwt_authn` + `rbac` por **principal** (`sa/mcp-gateway-istio`, `sa/infra-gateway-istio`), `PeerAuthentication STRICT` global |
+| 4 | **Aislamiento de red** | `NetworkPolicy` **default deny** en `experience-interface` y `mcp-system` + allowlist (`infra-gateway`→agente, agente→gateway, gateway→MCP 9001/9002) |
 | 5 | MCP server | `read_only=true` (read) · `disabled_tools=[delete, exec, run]` (write) |
 | 6 | Agente | `@McpToolBox` separa tools por `@AiService`; RAG off en Write |
 | 7 | RBAC clúster | `mcp-view` → `view` · `mcp-edit` → `mcp-editor` sin `delete` |
@@ -301,7 +318,9 @@ claves y `password=...` en las respuestas del modelo.
 
 ## Protocolos
 
-- **HTTP (navegador → Gateway)**: SPA y login same-origin; sin CORS.
+- **HTTP (navegador → Cloud Run front-ui)**: la SPA habla con su propio origin; el
+  nginx del contenedor hace de proxy same-origin a `/jconfperu` y `/realms`; sin CORS.
+  En kind (dev local/Postman) el borde equivalente es `infra-gateway` en `:9090`.
 - **REST + JWT**: `/jconfperu` → agente (root path `/jconfperu/api/v1/agent-ai-quarkus`).
 - **OIDC**: la SPA obtiene el token en Keycloak vía `/realms`.
 - **MCP sobre Streamable HTTP**: agente y poller → `mcp-gateway` (`/mcp/read`,

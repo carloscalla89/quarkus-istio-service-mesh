@@ -34,7 +34,7 @@ spec:
             # Namespaces del read-model que alimenta el poller (incluye el propio
             # namespace del agente tras la separación experience-interface/mcp-system).
             - name: APP_SNAPSHOT_NAMESPACES
-              value: "apps,mcp-system,front-apps,experience-interface,keycloak,default"
+              value: "apps,mcp-system,experience-interface,keycloak,default"
             - name: JWT_PUBLIC_KEY_LOCATION
               value: "http://keycloak.keycloak.svc.cluster.local:8080/realms/jconf/protocol/openid-connect/certs"
             - name: JWT_ISSUER

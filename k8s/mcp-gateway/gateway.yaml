@@ -1,5 +1,5 @@
-# Gateway dedicado al plano de datos MCP. Se separa del `front-gateway`
-# (front-apps :80) para que las políticas JWT no afecten a la UI ni a /jconfperu.
+# Gateway dedicado al plano de datos MCP. Se separa del `infra-gateway`
+# (istio-ingress-infra :80) para que las políticas JWT no afecten a /jconfperu.
 # Vive en mcp-system para que las HTTPRoute de los MCP se declaren en el mismo
 # namespace que sus backends (allowedRoutes: Same) y no haga falta ReferenceGrant.
 apiVersion: gateway.networking.k8s.io/v1
